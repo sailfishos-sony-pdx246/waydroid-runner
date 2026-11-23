@@ -191,10 +191,9 @@ void Runner::start()
 
   m_orphaned = false;
   m_ui_ready = false;
-  QStringList args = QStringList() << "session" << "start";
-  if (m_app_windows)
-    args << "--multi-windows";
-  m_process_session->start(WAYDROID_PATH, args);
+  // Per-app windows need no option: Waydroid's compositor makes them when
+  // lipstick offers alien_manager, with Android in its phone mode
+  m_process_session->start(WAYDROID_PATH, QStringList() << "session" << "start");
   m_status = tr("Starting Android session");
   m_status_code = Status::StartingSession;
   emit statusChanged();
