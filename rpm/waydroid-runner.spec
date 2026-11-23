@@ -32,11 +32,14 @@ BuildRequires:  pkgconfig(Qt5DBus)
 # the settings page's plugin asks the download channel for updates
 BuildRequires:  pkgconfig(Qt5Network)
 BuildRequires:  pkgconfig(mlite5)
+BuildRequires:  pkgconfig(wayland-client)
 BuildRequires:  qt5-qttools-linguist
 
 %description
 Wrapper for running Waydroid session on Sailfish. Closing its window
 keeps Android running in the background; the launcher shows it again.
+On a compositor with alien_manager (lipstick) every Android app opens
+in a window of its own, with its own entry in the app switcher; otherwise
 Android apps' launchers and notification taps open them in its window.
 If Waydroid's session crashes and leaves Android running, the window
 offers a restart, closing it stops Android, and in the background it

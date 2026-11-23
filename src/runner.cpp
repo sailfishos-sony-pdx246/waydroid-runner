@@ -69,9 +69,10 @@ static QDBusMessage containerCall(const QString &method)
   return call;
 }
 
-Runner::Runner(QString wayland_socket, QObject *parent):
+Runner::Runner(QString wayland_socket, bool appWindows, QObject *parent):
   QObject(parent),
-  m_wayland_socket(wayland_socket)
+  m_wayland_socket(wayland_socket),
+  m_app_windows(appWindows)
 {
   m_status = tr("Initializing");
   m_status_code = Status::Idle;
@@ -190,7 +191,10 @@ void Runner::start()
 
   m_orphaned = false;
   m_ui_ready = false;
-  m_process_session->start(WAYDROID_PATH, QStringList() << "session" << "start");
+  QStringList args = QStringList() << "session" << "start";
+  if (m_app_windows)
+    args << "--multi-windows";
+  m_process_session->start(WAYDROID_PATH, args);
   m_status = tr("Starting Android session");
   m_status_code = Status::StartingSession;
   emit statusChanged();
@@ -297,6 +301,18 @@ void Runner::onCheckSession()
           m_status = tr("Unexpected Wayland display setting for running Android session. Stopping the execution.");
           m_status_code = Status::ErrorUnexpected;
           emit statusChanged();
+          return;
+        }
+
+      if (m_app_windows)
+        {
+          // Each app opens in a window of its own: no full UI to wait for.
+          // "waydroid app launch" waits for Android to have started.
+          m_ui_ready = true;
+          m_status = tr("Android is running");
+          m_status_code = Status::WaitingForUI;
+          emit statusChanged();
+          launchPendingApp();
           return;
         }
 

@@ -107,7 +107,8 @@ public slots:
   // Show(). An Android app's launcher passes the app's package first
   // (X-Maemo-Fixed-Args): Launch(package).
   Q_SCRIPTABLE void activateWindow(const QStringList &args);
-  // Open an Android app in the window, and show it
+  // Open an Android app: in a window of its own (per-app windows), or in
+  // the runner's window, and show it
   Q_SCRIPTABLE void Launch(const QString &package);
   // Show the window; starts Android if it does not run
   Q_SCRIPTABLE void Show();

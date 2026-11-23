@@ -37,7 +37,11 @@ QT += compositor
 # -lsailfishapp)
 PKGCONFIG += mlite5
 
+# Per-app windows: whether the compositor offers alien_manager
+PKGCONFIG += wayland-client
+
 SOURCES += \
+    src/appwindows.cpp \
     src/main.cpp \
     src/qmlcompositor.cpp \
     src/runner.cpp \
@@ -60,6 +64,7 @@ DISTFILES += \
 
 HEADERS += \
     src/androidstate.h \
+    src/appwindows.h \
     src/qmlcompositor.h \
     src/runner.h \
     src/service.h \

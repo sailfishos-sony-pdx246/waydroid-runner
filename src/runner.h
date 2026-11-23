@@ -76,7 +76,9 @@ public:
   };
   Q_ENUM(Status);
 
-  Runner(QString wayland_socket, QObject *parent=nullptr);
+  // appWindows: Android runs on the session's compositor with a window per
+  // app (appwindows.h) instead of in the runner's window
+  Runner(QString wayland_socket, bool appWindows, QObject *parent=nullptr);
   virtual ~Runner();
 
   // Starts Android. Android that still runs without its session (orphaned)
@@ -89,9 +91,11 @@ public:
   Q_INVOKABLE void setUpdating(bool updating);
   bool updating() const { return m_updating; }
 
-  // Open an Android app in the full UI. Before Android's UI is up, the
-  // last requested app waits for it.
+  // Open an Android app: in a window of its own, or in the full UI. Before
+  // Android is up, the last requested app waits for it.
   Q_INVOKABLE void launchApp(const QString &package);
+
+  bool appWindows() const { return m_app_windows; }
 
   // the session process runs (starting, running or stopping Android)
   bool sessionActive() const;
@@ -149,8 +153,10 @@ protected:
   QProcess   *m_process_stop{nullptr};
   QProcess   *m_process_launch{nullptr};
   QString     m_wayland_socket;
+  bool        m_app_windows{false};
   QString     m_pending_app;
-  // show-full-ui has finished: Android's platform service answers
+  // Apps can be launched: the session runs (per-app windows), or
+  // show-full-ui has finished and Android's platform service answers
   bool        m_ui_ready{false};
 
   QString     m_status;

@@ -123,7 +123,19 @@ void Service::Launch(const QString &package)
 {
   m_called = true;
   m_runner->launchApp(package);
-  Show();
+  if (!m_runner->appWindows())
+    {
+      Show();
+      return;
+    }
+
+  // The app opens in a window of its own. The runner's window is needed
+  // only when Android cannot start: to set it up, or to tell why.
+  if (!m_runner->sessionActive())
+    m_runner->start();
+  Runner::Status s = m_runner->statusCode();
+  if (s == Runner::Status::NotSetUp || static_cast<int>(s) < 0)
+    Show();
 }
 
 void Service::Show()

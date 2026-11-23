@@ -40,6 +40,7 @@
 #include "qmlcompositor.h"
 #include <QGuiApplication>
 #include <QQuickView>
+#include <QScreen>
 #include <QWaylandSurfaceInterface>
 #include <QtCompositor/qwaylandoutput.h>
 
@@ -54,7 +55,14 @@ QmlCompositor::QmlCompositor(QQuickView *quickView, const char *socketName)
     QSize size = quickView->size();
     setSize(size.height(), size.width());
     addDefaultShell();
-    createOutput(m_window, "", "");
+    QWaylandOutput *output = createOutput(m_window, "", "");
+
+    // Android's frame rate follows the output's refresh rate: Waydroid's
+    // hwcomposer takes its vsync period from it. QtCompositor announces
+    // 60 Hz; announce the screen's (in Hz, QtCompositor sends it in mHz).
+    QScreen *screen = m_window->screen();
+    if (output && screen)
+      output->setMode({output->mode().size, qRound(screen->refreshRate())});
 
     connect(m_window, &QWindow::heightChanged, this, &QmlCompositor::sizeChanged);
     connect(m_window, &QWindow::widthChanged, this, &QmlCompositor::sizeChanged);
