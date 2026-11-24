@@ -47,6 +47,7 @@
 #include <QMetaObject>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QWindow>
 
 #include <MDConfItem>
 
@@ -68,6 +69,9 @@ Service::Service(QQuickView *view, Runner *runner, Setup *setup, QObject *parent
   connect(m_setup, &Setup::stateChanged, this, &Service::onSetupStateChanged);
   connect(m_setup, &Setup::finished, this, &Service::onSetupFinished);
   m_view->installEventFilter(this);
+
+  connect(m_runner, &Runner::appLaunched, this, [this]() { m_starting_launched = true; });
+  connect(m_view, &QWindow::activeChanged, this, &Service::onActiveChanged);
 
   m_close_action = new MDConfItem(closeActionKey, this);
   connect(m_close_action, &MDConfItem::valueChanged, this, &Service::onCloseActionChanged);
@@ -135,7 +139,34 @@ void Service::Launch(const QString &package)
     m_runner->start();
   Runner::Status s = m_runner->statusCode();
   if (s == Runner::Status::NotSetUp || static_cast<int>(s) < 0)
-    Show();
+    {
+      Show();
+      return;
+    }
+
+  // Android is still starting: the app's starting screen (its icon and
+  // name) until the app's own window comes over it (onActiveChanged), so a
+  // tap is answered at once, as with App Support
+  if (!m_runner->uiReady())
+    {
+      m_runner->setStartingApp(package);
+      m_starting = true;
+      m_starting_launched = false;
+      Show();
+    }
+}
+
+void Service::onActiveChanged()
+{
+  // The app's window came over the starting screen: it has done its job.
+  // Not before the app was launched (the user went to the home screen).
+  if (!m_starting || !m_starting_launched || m_view->isActive())
+    return;
+  m_starting = false;
+  m_closing_starting_screen = true;
+  m_view->close();
+  m_closing_starting_screen = false;
+  m_runner->clearStartingApp();
 }
 
 void Service::Show()
@@ -241,7 +272,7 @@ bool Service::eventFilter(QObject *object, QEvent *event)
           else if (!m_runner->stoppingOrphaned() && m_setup->state() != Setup::State::Running)
             qApp->quit();
         }
-      else if (stopOnClose())
+      else if (stopOnClose() && !m_closing_starting_screen)
         m_runner->stopSession();
     }
   return QObject::eventFilter(object, event);

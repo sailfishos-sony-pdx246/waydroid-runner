@@ -46,6 +46,8 @@
 #include <QFile>
 #include <QProcessEnvironment>
 #include <QSettings>
+#include <QUrl>
+#include <QStandardPaths>
 #include <QTimer>
 
 #include <iostream>
@@ -276,6 +278,40 @@ void Runner::launchPendingApp()
 
   m_process_launch->start(WAYDROID_PATH, QStringList() << "app" << "launch" << m_pending_app);
   m_pending_app.clear();
+  emit appLaunched();
+}
+
+void Runner::setStartingApp(const QString &package)
+{
+  // Waydroid's launcher for the app (user_manager): Name and Icon
+  QString desktop = QStandardPaths::locate(QStandardPaths::ApplicationsLocation,
+                                           QStringLiteral("waydroid.%1.desktop").arg(package));
+  QString name = package;
+  QString icon;
+  if (!desktop.isEmpty())
+    {
+      QSettings entry(desktop, QSettings::IniFormat);
+      entry.setIniCodec("UTF-8");
+      entry.beginGroup(QStringLiteral("Desktop Entry"));
+      name = entry.value(QStringLiteral("Name"), package).toString();
+      icon = entry.value(QStringLiteral("Icon")).toString();
+    }
+  if (!icon.isEmpty() && icon.startsWith(QLatin1Char('/')))
+    icon = QUrl::fromLocalFile(icon).toString();
+  else
+    icon.clear();
+  m_starting_app_name = name;
+  m_starting_app_icon = icon;
+  emit startingAppChanged();
+}
+
+void Runner::clearStartingApp()
+{
+  if (m_starting_app_name.isEmpty())
+    return;
+  m_starting_app_name.clear();
+  m_starting_app_icon.clear();
+  emit startingAppChanged();
 }
 
 bool Runner::sessionActive() const

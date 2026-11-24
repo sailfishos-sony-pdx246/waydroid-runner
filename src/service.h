@@ -119,6 +119,10 @@ public slots:
   // Stop Android, update it, start it again; the window shows the update
   Q_SCRIPTABLE void Update();
 
+private slots:
+  // The starting screen closes once the app's window is over it
+  void onActiveChanged();
+
 signals:
   Q_SCRIPTABLE void StateChanged(const QString &state);
   Q_SCRIPTABLE void OpenChanged(bool open);
@@ -147,6 +151,10 @@ protected:
   bool        m_called{false};
   // since the last restart by itself (onSessionFinished)
   QElapsedTimer m_restarted;
+  // Showing an app's starting screen while Android starts (Launch)
+  bool        m_starting{false};
+  bool        m_starting_launched{false};
+  bool        m_closing_starting_screen{false};
 };
 
 #endif // SERVICE_H

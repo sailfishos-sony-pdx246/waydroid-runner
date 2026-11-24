@@ -71,11 +71,16 @@ Page {
         visible: !root.setupShown
     }
 
+    // The app being opened while Android starts (per-app windows)
+    property bool startingApp: runner.startingAppName !== ""
+
     // Start and end notification
     Image {
         anchors.centerIn: busyInd
-        source: Qt.resolvedUrl("icons/waydroid.png")
-        sourceSize.width: busyInd.width / 2
+        source: root.startingApp && runner.startingAppIcon !== ""
+                ? runner.startingAppIcon : Qt.resolvedUrl("icons/waydroid.png")
+        sourceSize.width: root.startingApp ? Theme.iconSizeLauncher : busyInd.width / 2
+        sourceSize.height: sourceSize.width
         visible: (!appStarted || appFinished) && !root.setupShown
     }
 
@@ -87,7 +92,7 @@ Page {
         font.pixelSize: Theme.fontSizeLarge
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
-        text: runner.status
+        text: root.startingApp ? runner.startingAppName : runner.status
         visible: (!appStarted || appFinished) && !root.setupShown && !root.restartShown
         width: root.width - 2*Theme.horizontalPageMargin
         wrapMode: Text.WordWrap
@@ -137,6 +142,19 @@ Page {
         }
     }
 
+    Label {
+        id: startingLabel
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: hintLabel.bottom
+        anchors.topMargin: Theme.paddingSmall
+        color: Theme.secondaryHighlightColor
+        horizontalAlignment: Text.AlignHCenter
+        text: runner.status
+        visible: root.startingApp && !root.setupShown
+        width: root.width - 2*Theme.horizontalPageMargin
+        wrapMode: Text.WordWrap
+    }
+
     Button {
         anchors.top: hintLabel.bottom
         anchors.topMargin: Theme.paddingLarge
@@ -163,6 +181,10 @@ Page {
         onExit: {
             appFinished = true;
             busyInd.running = false;
+        }
+        onStartingAppChanged: {
+            if (root.startingApp)
+                busyInd.running = true;
         }
         onStatusChanged: {
             console.log("Status: ", runner.statusCode, runner.status);

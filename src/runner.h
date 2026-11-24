@@ -56,6 +56,10 @@ class Runner : public QObject
   Q_PROPERTY(Status statusCode READ statusCode NOTIFY statusChanged)
   Q_PROPERTY(bool orphaned READ orphaned NOTIFY statusChanged)
   Q_PROPERTY(bool updating READ updating NOTIFY statusChanged)
+  // The app being opened while Android starts (per-app windows): the
+  // window shows its starting screen
+  Q_PROPERTY(QString startingAppName READ startingAppName NOTIFY startingAppChanged)
+  Q_PROPERTY(QString startingAppIcon READ startingAppIcon NOTIFY startingAppChanged)
 
 public:
   enum class Status
@@ -97,6 +101,12 @@ public:
 
   bool appWindows() const { return m_app_windows; }
 
+  // The starting screen's app: name and icon from its launcher
+  void setStartingApp(const QString &package);
+  void clearStartingApp();
+  QString startingAppName() const { return m_starting_app_name; }
+  QString startingAppIcon() const { return m_starting_app_icon; }
+
   // the session process runs (starting, running or stopping Android)
   bool sessionActive() const;
   // Android's UI is up in our session: its apps can be opened
@@ -119,6 +129,9 @@ signals:
   void crashedChanged(bool crashed);
   void exitCodeChanged(int exitCode);
   void statusChanged();
+  void startingAppChanged();
+  // "waydroid app launch" was started for the requested app
+  void appLaunched();
 
   void exit();
 
@@ -155,6 +168,8 @@ protected:
   QString     m_wayland_socket;
   bool        m_app_windows{false};
   QString     m_pending_app;
+  QString     m_starting_app_name;
+  QString     m_starting_app_icon;
   // Apps can be launched: the session runs (per-app windows), or
   // show-full-ui has finished and Android's platform service answers
   bool        m_ui_ready{false};
