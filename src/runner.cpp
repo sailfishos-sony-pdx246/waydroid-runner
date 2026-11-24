@@ -130,6 +130,19 @@ Runner::Runner(QString wayland_socket, bool appWindows, QObject *parent):
   connect(m_process_stop, static_cast<void(QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
           this, &Runner::onStopFinished);
 
+  // "waydroid prop get sys.boot_completed" while Android starts
+  m_process_boot = new QProcess(this);
+  m_process_boot->setProcessEnvironment(env);
+  connect(m_process_boot, static_cast<void(QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
+          this, [this]() {
+            const QByteArray value = m_process_boot->readAllStandardOutput().trimmed();
+            m_process_boot->readAllStandardError();
+            if (value.endsWith("1"))
+              setAndroidReady();
+            else
+              QTimer::singleShot(2000, this, &Runner::checkBooted);
+          });
+
   // "waydroid app launch", one at a time
   m_process_launch = new QProcess(this);
   m_process_launch->setProcessEnvironment(env);
@@ -214,6 +227,7 @@ void Runner::start()
 
   m_orphaned = false;
   m_ui_ready = false;
+  m_android_ready = false;
   // Per-app windows need no option: Waydroid's compositor makes them when
   // lipstick offers alien_manager, with Android in its phone mode
   m_process_session->start(WAYDROID_PATH, QStringList() << "session" << "start");
@@ -361,8 +375,21 @@ void Runner::onCheckSession()
 
       if (m_app_windows)
         {
-          // Each app opens in a window of its own: no full UI to wait for.
-          // "waydroid app launch" waits for Android to have started.
+          // Each app opens in a window of its own: no full UI to wait for,
+          // but Android has to have booted. Until then the starting screen
+          // shows (Service::Launch); "waydroid app launch" would also wait,
+          // without telling the user anything.
+          if (!m_android_ready)
+            {
+              if (m_status_code != Status::StartingSession)
+                {
+                  m_status = tr("Starting Android session");
+                  m_status_code = Status::StartingSession;
+                  emit statusChanged();
+                }
+              QTimer::singleShot(2000, this, &Runner::checkBooted);
+              return;
+            }
           m_ui_ready = true;
           m_status = tr("Android is running");
           m_status_code = Status::WaitingForUI;
@@ -381,6 +408,27 @@ void Runner::onCheckSession()
     QTimer::singleShot(2000, this, &Runner::onCheckSession);
 }
 
+void Runner::setAndroidReady()
+{
+  if (m_android_ready)
+    return;
+  m_android_ready = true;
+  std::cout << "Android has booted" << std::endl;
+  if (m_app_windows && m_status_code == Status::StartingSession && sessionActive())
+    onCheckSession();
+}
+
+// The same through Android's property, should the session's message not
+// come (it is Waydroid's log text)
+void Runner::checkBooted()
+{
+  if (m_android_ready || !sessionActive() || m_status_code != Status::StartingSession)
+    return;
+  if (m_process_boot->state() != QProcess::NotRunning)
+    return;
+  m_process_boot->start(WAYDROID_PATH, QStringList() << "prop" << "get" << "sys.boot_completed");
+}
+
 void Runner::onError(QProcess::ProcessError /*error*/)
 {
   std::cerr << m_process_session->errorString().toStdString() << "\n";
@@ -394,6 +442,7 @@ void Runner::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
   const bool stopAsked = (m_status_code == Status::StoppingSession);
 
   m_ui_ready = false;
+  m_android_ready = false;
   m_pending_app.clear();
 
   bool c = (exitStatus == QProcess::CrashExit);
@@ -581,10 +630,10 @@ void Runner::onFullUIFinished()
     }
 }
 
-static void output(bool err, const char *prefix, QProcess *process)
+static QByteArray output(bool err, const char *prefix, QProcess *process)
 {
   if (!process || !process->isReadable())
-    return;
+    return QByteArray();
 
   QByteArray txt = err ? process->readAllStandardError() : process->readAllStandardOutput();
   if (!txt.isEmpty())
@@ -594,6 +643,7 @@ static void output(bool err, const char *prefix, QProcess *process)
       else
         std::cout << prefix << " " << txt.constData() << std::flush;
     }
+  return txt;
 }
 
 void Runner::onStdErr()
@@ -611,7 +661,12 @@ void Runner::onStdErr()
 void Runner::onStdOut()
 {
   if (m_process_session)
-    output(false, "[Session]", m_process_session);
+    {
+      // Waydroid's user manager, once Android has booted and unlocked
+      const QByteArray txt = output(false, "[Session]", m_process_session);
+      if (txt.contains("Android with user") && txt.contains("is ready"))
+        setAndroidReady();
+    }
   if (m_process_fullui)
     output(false, "[FullUI]", m_process_fullui);
   if (m_process_stop)
