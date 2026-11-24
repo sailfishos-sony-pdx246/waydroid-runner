@@ -130,7 +130,8 @@ signals:
   void exitCodeChanged(int exitCode);
   void statusChanged();
   void startingAppChanged();
-  // "waydroid app launch" was started for the requested app
+  // "waydroid app launch" has returned: Android has started and opened the
+  // app (its window comes next)
   void appLaunched();
 
   void exit();

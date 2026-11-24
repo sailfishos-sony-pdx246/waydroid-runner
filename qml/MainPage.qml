@@ -80,7 +80,7 @@ Page {
         source: root.startingApp && runner.startingAppIcon !== ""
                 ? runner.startingAppIcon : Qt.resolvedUrl("icons/waydroid.png")
         sourceSize.width: root.startingApp ? Theme.iconSizeLauncher : busyInd.width / 2
-        sourceSize.height: sourceSize.width
+        sourceSize.height: root.startingApp ? Theme.iconSizeLauncher : busyInd.width / 2
         visible: (!appStarted || appFinished) && !root.setupShown
     }
 
@@ -149,7 +149,8 @@ Page {
         anchors.topMargin: Theme.paddingSmall
         color: Theme.secondaryHighlightColor
         horizontalAlignment: Text.AlignHCenter
-        text: runner.status
+        // The session may run already while Android still boots
+        text: qsTr("Starting Android")
         visible: root.startingApp && !root.setupShown
         width: root.width - 2*Theme.horizontalPageMargin
         wrapMode: Text.WordWrap

@@ -136,8 +136,9 @@ Runner::Runner(QString wayland_socket, bool appWindows, QObject *parent):
 
   connect(m_process_launch, &QProcess::readyReadStandardError, this, &Runner::onStdErr);
   connect(m_process_launch, &QProcess::readyReadStandardOutput, this, &Runner::onStdOut);
+  // It returns once Android has started and opened the app
   connect(m_process_launch, static_cast<void(QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
-          this, &Runner::launchPendingApp);
+          this, [this]() { emit appLaunched(); launchPendingApp(); });
 }
 
 Runner::~Runner()
@@ -278,7 +279,6 @@ void Runner::launchPendingApp()
 
   m_process_launch->start(WAYDROID_PATH, QStringList() << "app" << "launch" << m_pending_app);
   m_pending_app.clear();
-  emit appLaunched();
 }
 
 void Runner::setStartingApp(const QString &package)
