@@ -25,6 +25,14 @@ the last line of Waydroid's error after `Interrupted`. Closing the
 window during the setup lets it finish; Android starts the next time
 the window is opened.
 
+Before the setup the user chooses Android without or with Google apps:
+Waydroid's system types `VANILLA` and `GAPPS`, two system images of the
+same build on the channel, with the same vendor image. The runner passes
+the choice as `system_type` in `Init`; the preselected one is the
+`system_type` of `channels.cfg`. Waydroid writes the system image's
+channel file to `waydroid.cfg` (`system_ota`), so its upgrades keep the
+choice. Changing it means removing Android and setting it up again.
+
 ## Background mode
 
 This fork (github.com/sailfishos-sony-pdx246/waydroid-runner) keeps
@@ -55,6 +63,29 @@ Pausing Android while its window is hidden (`waydroid container freeze`)
 is not offered: Android's alarm timers are watched with `EPOLLWAKEUP`, so
 a frozen Android holds a `[timerfd]` wakeup source from its next alarm
 on, and the phone cannot suspend until it is thawed.
+
+## Settings page
+
+Settings > Apps > Waydroid is a page of its own (`settings/`) with a QML
+plugin (`plugin/`, `org.sailfishosopen.waydroidrunner`) that reads
+Android's state without starting the app, whose D-Bus activation would
+start Android. Besides *Closing the window* it has:
+
+- *Remove Android*: Waydroid's root service stops Android and deletes
+  Android's images, the container's files, this user's Android data and
+  the launchers of Android's apps (`Remove()` on Waydroid's
+  `/Initializer`, a patch of the port's Waydroid). The window then
+  offers the setup again.
+- With Google apps, a *Google Play* section with the ID that Google's
+  [registration of uncertified
+  devices](https://www.google.com/android/uncertified) asks for, a
+  button that copies it and one that opens the registration page.
+  Waydroid's root service reads the ID from this user's Android data:
+  `GetGoogleServicesId()` (returns `s`) on `id.waydro.ContainerManager`,
+  object `/ContainerManager`, another patch of the port's Waydroid. It
+  is empty until Android has started with a network connection. After
+  the registration, Android is stopped and started again before the
+  sign-in to Google Play.
 
 ## Android apps
 

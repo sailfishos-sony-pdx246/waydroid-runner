@@ -55,6 +55,12 @@ SilicaFlickable {
         return (bytes / 1e9).toLocaleString(Qt.locale(), 'f', 1)
     }
 
+    // "1" or "1.4": rounded to a tenth, without a trailing zero
+    function about(bytes) {
+        var tenths = Math.round(bytes / 1e8)
+        return (tenths / 10).toLocaleString(Qt.locale(), 'f', tenths % 10 === 0 ? 0 : 1)
+    }
+
     contentHeight: column.height + Theme.paddingLarge
 
     Column {
@@ -77,7 +83,8 @@ SilicaFlickable {
             width: parent.width - 2*x
             wrapMode: Text.Wrap
             color: Theme.highlightColor
-            text: qsTr("Waydroid runs Android and its apps on this phone. Android is set up once: about 1 GB is downloaded and unpacked, which needs about 3 GB of free space.")
+            text: qsTr("Waydroid runs Android and its apps on this phone. Android is set up once: about %1 GB is downloaded and unpacked, which needs about %2 GB of free space.")
+                  .arg(view.about(setup.bytesDownload)).arg(view.about(setup.bytesNeeded))
         }
 
         Label {
@@ -87,7 +94,30 @@ SilicaFlickable {
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.secondaryHighlightColor
             visible: !view.running && !view.done
-            text: qsTr("This takes a few minutes; use Wi-Fi if your mobile data is limited. This Android has no Google services.")
+            text: qsTr("This takes a few minutes; use Wi-Fi if your mobile data is limited.")
+        }
+
+        // Without or with Google apps: Waydroid's system image VANILLA or GAPPS.
+        // Changing it later means removing Android (Settings > Apps > Waydroid).
+        ComboBox {
+            width: parent.width
+            visible: !view.running && !view.done
+            label: qsTr("Google apps")
+            currentIndex: setup.googleApps ? 1 : 0
+            description: setup.googleApps
+                         ? qsTr("With Google Play and Google's services. Google sees Waydroid as an uncertified device: before you sign in, register it once in Settings > Apps > Waydroid. Apps that check the device's integrity, like many banking apps, do not work.")
+                         : qsTr("Without Google's services. Apps come from other app stores or as APK files.")
+
+            menu: ContextMenu {
+                MenuItem {
+                    text: qsTr("Without")
+                    onClicked: setup.googleApps = false
+                }
+                MenuItem {
+                    text: qsTr("With Google Play")
+                    onClicked: setup.googleApps = true
+                }
+            }
         }
 
         Label {

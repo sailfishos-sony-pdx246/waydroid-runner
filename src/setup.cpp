@@ -69,9 +69,17 @@ const QString interface = QStringLiteral("id.waydro.Initializer");
 const QString work = AndroidState::workDir();
 const QString channelsConfig = QStringLiteral("/usr/share/waydroid-extra/channels.cfg");
 
-// About 1 GB of zips; the system image unpacks to about 2 GB while its zip
-// is still there
-const qint64 needed = 3000LL * 1000 * 1000;
+// The zips of the system and the vendor image (pdx246's channel: 912 MB, or
+// 1326 MB with Google apps, and 42 MB), and the free space their setup needs:
+// the system image unpacks to 2.0 GB, or 2.9 GB with Google apps, while its
+// zip is still there (measured: 2.9 GB, or 4.2 GB with Google apps)
+const qint64 downloadPlain = 955LL * 1000 * 1000;
+const qint64 neededPlain = 3000LL * 1000 * 1000;
+const qint64 downloadGoogleApps = 1369LL * 1000 * 1000;
+const qint64 neededGoogleApps = 4500LL * 1000 * 1000;
+
+const QString typePlain = QStringLiteral("VANILLA");
+const QString typeGoogleApps = QStringLiteral("GAPPS");
 
 // channels.cfg as Waydroid reads it (Python's configparser): section
 // [channels], "key = value" or "key: value", keys in lower case, values
@@ -119,6 +127,7 @@ Setup::Setup(QObject *parent):
   QObject(parent)
 {
   qDBusRegisterMetaType<StringMap>();
+  m_google_apps = readChannels().value(QStringLiteral("system_type")) == typeGoogleApps;
   updateSpace();
 }
 
@@ -127,9 +136,22 @@ bool Setup::initialized()
   return AndroidState::isSetUp();
 }
 
+void Setup::setGoogleApps(bool googleApps)
+{
+  if (googleApps == m_google_apps || m_state == State::Running)
+    return;
+  m_google_apps = googleApps;
+  emit googleAppsChanged();
+}
+
+qint64 Setup::bytesDownload() const
+{
+  return m_google_apps ? downloadGoogleApps : downloadPlain;
+}
+
 qint64 Setup::bytesNeeded() const
 {
-  return needed;
+  return m_google_apps ? neededGoogleApps : neededPlain;
 }
 
 void Setup::updateSpace()
@@ -170,7 +192,7 @@ void Setup::start()
   StringMap params;
   params[QStringLiteral("system_channel")] = channels.value(QStringLiteral("system_channel"));
   params[QStringLiteral("vendor_channel")] = channels.value(QStringLiteral("vendor_channel"));
-  params[QStringLiteral("system_type")] = channels.value(QStringLiteral("system_type"));
+  params[QStringLiteral("system_type")] = m_google_apps ? typeGoogleApps : typePlain;
   std::cout << "[Setup] Init: " << params.value(QStringLiteral("system_channel")).toStdString() << " "
             << params.value(QStringLiteral("vendor_channel")).toStdString() << " "
             << params.value(QStringLiteral("system_type")).toStdString() << std::endl;
@@ -307,6 +329,8 @@ QString Setup::describe(const QString &failure) const
       // http.retrieve: -2 for a network error, else the HTTP status
       if (failure.endsWith(QLatin1String("error: -2")))
         return tr("No connection to the download server. Check the network connection and try again.");
+      if (m_google_apps)
+        return tr("The download channel offers no Android with Google apps for this phone.");
       return tr("The download channel offers no Android for this phone.");
     }
   if (failure.contains(QLatin1String("URLError")) || failure.contains(QLatin1String("urlopen error")) ||

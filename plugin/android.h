@@ -48,15 +48,23 @@ class QDBusPendingCallWatcher;
 // of this port's Waydroid): it stops Android, deletes Android's images and
 // the container's files, and this user's Android data and the launchers of
 // Android's apps. The Waydroid app then offers Android's setup again.
+// For Android with Google apps, the ID that Google Play's registration of
+// uncertified devices asks for: Waydroid's root service reads it from this
+// user's Android data (id.waydro.ContainerManager.GetGoogleServicesId,
+// another patch of this port's Waydroid).
 class Android : public QObject
 {
   Q_OBJECT
 
   Q_PROPERTY(bool setUp READ setUp NOTIFY filesChanged)
+  Q_PROPERTY(bool googleApps READ googleApps NOTIFY filesChanged)
   Q_PROPERTY(qint64 bytesUsed READ bytesUsed NOTIFY filesChanged)
   Q_PROPERTY(State state READ state NOTIFY stateChanged)
   Q_PROPERTY(QString error READ error NOTIFY stateChanged)
   Q_PROPERTY(QString errorDetail READ errorDetail NOTIFY stateChanged)
+  Q_PROPERTY(QString googleServicesId READ googleServicesId NOTIFY googleServicesIdChanged)
+  Q_PROPERTY(bool readingGoogleServicesId READ readingGoogleServicesId NOTIFY googleServicesIdChanged)
+  Q_PROPERTY(QString googleServicesIdError READ googleServicesIdError NOTIFY googleServicesIdChanged)
 
 public:
   enum class State
@@ -71,31 +79,44 @@ public:
   explicit Android(QObject *parent = nullptr);
 
   bool setUp() const { return m_set_up; }
+  // the system image with Google apps (Waydroid's system type GAPPS)
+  bool googleApps() const { return m_google_apps; }
   // Android's images and an unfinished setup's downloads. Not Android's
   // data: it belongs to Android's users and cannot be read from here.
   qint64 bytesUsed() const { return m_bytes_used; }
   State state() const { return m_state; }
   QString error() const { return m_error; }
   QString errorDetail() const { return m_error_detail; }
+  // empty until Android has started with Google apps and a network
+  QString googleServicesId() const { return m_google_services_id; }
+  bool readingGoogleServicesId() const { return m_reading_id; }
+  QString googleServicesIdError() const { return m_id_error; }
 
   Q_INVOKABLE void refresh();
   Q_INVOKABLE void remove();
+  Q_INVOKABLE void readGoogleServicesId();
 
 signals:
   void filesChanged();
   void stateChanged();
+  void googleServicesIdChanged();
 
 private slots:
   void onRemoveReply(QDBusPendingCallWatcher *watcher);
+  void onGoogleServicesIdReply(QDBusPendingCallWatcher *watcher);
 
 private:
   void setState(State state, const QString &error = QString(), const QString &detail = QString());
 
   bool    m_set_up{false};
+  bool    m_google_apps{false};
   qint64  m_bytes_used{0};
   State   m_state{State::Idle};
   QString m_error;
   QString m_error_detail;
+  QString m_google_services_id;
+  bool    m_reading_id{false};
+  QString m_id_error;
 };
 
 #endif // ANDROID_H

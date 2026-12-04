@@ -47,13 +47,20 @@
 #include <QDBusPendingReply>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QTextStream>
 
 namespace {
 
 const QString waydroidService = QStringLiteral("id.waydro.Container");
 const QString initializerPath = QStringLiteral("/Initializer");
 const QString initializerInterface = QStringLiteral("id.waydro.Initializer");
+const QString containerPath = QStringLiteral("/ContainerManager");
+const QString containerInterface = QStringLiteral("id.waydro.ContainerManager");
+
+// D-Bus activation may start Waydroid's service first
+const int idTimeout = 30 * 1000;
 
 // The Waydroid app's running instance (src/service.h)
 const QString runnerService = QStringLiteral("org.sailfishosopen.WaydroidRunner");
@@ -70,6 +77,25 @@ qint64 filesSize(const QString &dir)
   return size;
 }
 
+// Waydroid's setup writes the system image's channel file to waydroid.cfg
+// ("system_ota = <channel>/lineage/waydroid_arm64/GAPPS.json"), and its
+// upgrades keep following it
+bool withGoogleApps()
+{
+  QFile f(AndroidState::workDir() + QStringLiteral("/waydroid.cfg"));
+  if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+    return false;
+  QTextStream in(&f);
+  while (!in.atEnd())
+    {
+      QString line = in.readLine().trimmed();
+      int eq = line.indexOf('=');
+      if (eq > 0 && line.left(eq).trimmed() == QLatin1String("system_ota"))
+        return line.mid(eq + 1).trimmed().endsWith(QLatin1String("/GAPPS.json"));
+    }
+  return false;
+}
+
 }
 
 Android::Android(QObject *parent):
@@ -81,14 +107,53 @@ Android::Android(QObject *parent):
 void Android::refresh()
 {
   bool set_up = AndroidState::isSetUp();
+  bool google_apps = set_up && withGoogleApps();
   qint64 used = filesSize(AndroidState::workDir() + QStringLiteral("/images")) +
       filesSize(AndroidState::workDir() + QStringLiteral("/cache_http"));
-  if (set_up != m_set_up || used != m_bytes_used)
+  if (set_up != m_set_up || google_apps != m_google_apps || used != m_bytes_used)
     {
       m_set_up = set_up;
+      m_google_apps = google_apps;
       m_bytes_used = used;
       emit filesChanged();
     }
+}
+
+void Android::readGoogleServicesId()
+{
+  if (m_reading_id)
+    return;
+  m_reading_id = true;
+  m_id_error.clear();
+  emit googleServicesIdChanged();
+
+  QDBusMessage call = QDBusMessage::createMethodCall(waydroidService, containerPath, containerInterface,
+                                                     QStringLiteral("GetGoogleServicesId"));
+  QDBusPendingCallWatcher *watcher =
+      new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call, idTimeout), this);
+  connect(watcher, &QDBusPendingCallWatcher::finished, this, &Android::onGoogleServicesIdReply);
+}
+
+void Android::onGoogleServicesIdReply(QDBusPendingCallWatcher *watcher)
+{
+  QDBusPendingReply<QString> reply = *watcher;
+  watcher->deleteLater();
+  m_reading_id = false;
+
+  if (reply.isError())
+    {
+      QDBusError e = reply.error();
+      qWarning() << "Reading Google Play's device ID failed:" << e.name() << e.message();
+      if (e.type() == QDBusError::UnknownMethod)
+        m_id_error = tr("This version of Waydroid cannot read the ID.");
+      else
+        m_id_error = tr("The ID could not be read.");
+    }
+  else
+    {
+      m_google_services_id = reply.value();
+    }
+  emit googleServicesIdChanged();
 }
 
 void Android::remove()
@@ -124,6 +189,12 @@ void Android::onRemoveReply(QDBusPendingCallWatcher *watcher)
 
   if (!reply.isError())
     {
+      // Android's data and with it the ID are gone; a new setup gets a new one
+      if (!m_google_services_id.isEmpty())
+        {
+          m_google_services_id.clear();
+          emit googleServicesIdChanged();
+        }
       setState(State::Removed);
       return;
     }

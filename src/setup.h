@@ -49,7 +49,9 @@ class QDBusPendingCallWatcher;
 // vendor images from the channels named in the call, checks their SHA-256
 // and unpacks them. It asks for no authorization when the channels are those
 // of /usr/share/waydroid-extra/channels.cfg, so the call passes exactly
-// these.
+// these. The system image comes without or with Google apps, Waydroid's
+// system types VANILLA and GAPPS: Init does not check the type, so the user
+// chooses (googleApps; channels.cfg's system_type is the default).
 class Setup : public QObject
 {
   Q_OBJECT
@@ -61,7 +63,9 @@ class Setup : public QObject
   Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
   Q_PROPERTY(QString detail READ detail NOTIFY progressChanged)
   Q_PROPERTY(qint64 bytesFree READ bytesFree NOTIFY spaceChanged)
-  Q_PROPERTY(qint64 bytesNeeded READ bytesNeeded CONSTANT)
+  Q_PROPERTY(bool googleApps READ googleApps WRITE setGoogleApps NOTIFY googleAppsChanged)
+  Q_PROPERTY(qint64 bytesDownload READ bytesDownload NOTIFY googleAppsChanged)
+  Q_PROPERTY(qint64 bytesNeeded READ bytesNeeded NOTIFY googleAppsChanged)
 
 public:
   enum class State
@@ -92,12 +96,18 @@ public:
   QString detail() const { return m_detail; }
   // free space where Waydroid keeps the images; -1 if unknown
   qint64 bytesFree() const { return m_bytes_free; }
+  // Android with Google apps (Google Play); not changed while it runs
+  bool googleApps() const { return m_google_apps; }
+  void setGoogleApps(bool googleApps);
+  // the images' zips, and the free space their setup needs
+  qint64 bytesDownload() const;
   qint64 bytesNeeded() const;
 
 signals:
   void stateChanged();
   void progressChanged();
   void spaceChanged();
+  void googleAppsChanged();
   // Android is set up: the session can start
   void finished();
 
@@ -121,6 +131,7 @@ private:
   // the last line of the traceback that Waydroid reported
   QString m_failure;
   qint64  m_bytes_free{-1};
+  bool    m_google_apps{false};
   bool    m_cancel_requested{false};
   bool    m_signals_connected{false};
 };

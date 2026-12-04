@@ -43,17 +43,23 @@ import org.sailfishosopen.waydroidrunner 1.0
 
 // Settings > Apps > Waydroid. The running instance follows a change at once
 // (Service::closeActionKey). Android can be removed here (Android, the
-// package's QML plugin): Waydroid's packages are part of the image.
+// package's QML plugin): Waydroid's packages are part of the image. With
+// Google apps, the page shows the ID for Google Play's registration.
 ApplicationSettings {
     id: page
+
+    readonly property string registrationPage: "https://www.google.com/android/uncertified"
 
     function gigabytes(bytes) {
         return (bytes / 1e9).toLocaleString(Qt.locale(), 'f', 1)
     }
 
     onStatusChanged: {
-        if (status === PageStatus.Activating)
+        if (status === PageStatus.Activating) {
             android.refresh()
+            if (android.setUp && android.googleApps)
+                android.readGoogleServicesId()
+        }
     }
 
     Android {
@@ -103,6 +109,9 @@ ApplicationSettings {
             text: {
                 if (parent.removing)
                     return qsTr("Removing Android")
+                if (android.setUp && android.googleApps)
+                    return qsTr("Android with Google apps is set up. Its images take %1 GB, its apps and their data come on top.")
+                           .arg(page.gigabytes(android.bytesUsed))
                 if (android.setUp)
                     return qsTr("Android is set up. Its images take %1 GB, its apps and their data come on top.")
                            .arg(page.gigabytes(android.bytesUsed))
@@ -149,6 +158,80 @@ ApplicationSettings {
         }
     }
 
+    // Google Play lets an uncertified device sign in once its ID is
+    // registered with Google
+    SectionHeader {
+        visible: googlePlay.visible
+        text: qsTr("Google Play")
+    }
+
+    Column {
+        id: googlePlay
+
+        width: parent.width
+        spacing: Theme.paddingLarge
+        visible: android.setUp && android.googleApps && android.state !== Android.Removing
+
+        readonly property bool hasId: android.googleServicesId.length > 0
+
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2*x
+            wrapMode: Text.Wrap
+            color: Theme.highlightColor
+            text: qsTr("Google sees Waydroid as an uncertified device. Before you sign in to Google Play, register this device once: open Google's registration page, sign in there with your Google account and enter the ID below. Then stop Android on the Waydroid app's cover and open Waydroid again.")
+        }
+
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2*x
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: Theme.fontSizeLarge
+            color: Theme.primaryColor
+            visible: googlePlay.hasId
+            text: android.googleServicesId
+        }
+
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2*x
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSizeSmall
+            color: android.googleServicesIdError.length > 0 ? Theme.errorColor : Theme.secondaryHighlightColor
+            visible: !googlePlay.hasId && !android.readingGoogleServicesId
+            text: android.googleServicesIdError.length > 0
+                  ? android.googleServicesIdError
+                  : qsTr("The ID appears here once Android has started with a network connection. This takes a minute after its first start.")
+        }
+
+        BusyIndicator {
+            anchors.horizontalCenter: parent.horizontalCenter
+            size: BusyIndicatorSize.Medium
+            running: android.readingGoogleServicesId
+            visible: running
+        }
+
+        Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: googlePlay.hasId
+            text: qsTr("Copy the ID")
+            onClicked: Clipboard.text = android.googleServicesId
+        }
+
+        Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: !googlePlay.hasId && !android.readingGoogleServicesId
+            text: qsTr("Look again")
+            onClicked: android.readGoogleServicesId()
+        }
+
+        Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: qsTr("Open the registration page")
+            onClicked: Qt.openUrlExternally(page.registrationPage)
+        }
+    }
+
     Component {
         id: removeDialog
 
@@ -186,7 +269,7 @@ ApplicationSettings {
                     wrapMode: Text.Wrap
                     font.pixelSize: Theme.fontSizeSmall
                     color: Theme.secondaryHighlightColor
-                    text: qsTr("Waydroid can set Android up again afterwards, which downloads about 1 GB.")
+                    text: qsTr("Waydroid can set Android up again afterwards, with or without Google apps. That downloads about 1 GB, or 1.4 GB with Google apps.")
                 }
             }
         }
