@@ -5,15 +5,16 @@ Name:       waydroid-runner
 %{!?qtc_make:%define qtc_make make}
 %{?qtc_builddir:%define _builddir %qtc_builddir}
 Summary:    Waydroid session wrapper
-Version:    0.8.0
+Version:    0.9.0
 Release:    1
 Group:      Qt/Qt
 License:    BSD-3
 URL:        https://github.com/sailfishos-sony-pdx246/waydroid-runner
 Source0:    %{name}-%{version}.tar.bz2
 Requires:   sailfishsilica-qt5 >= 0.10.9
-# id.waydro.Initializer.Remove (Settings > Apps > Waydroid: Remove Android)
-Requires:   waydroid >= 1.6.3-9
+# id.waydro.Initializer.Remove (Settings > Apps > Waydroid: Remove Android) and
+# id.waydro.ContainerManager.GetGoogleServicesId (the ID for Google Play)
+Requires:   waydroid >= 1.6.3-11
 # invoker and booster-generic start the background instance
 Requires:   mapplauncherd
 # Settings > Apps > Waydroid
