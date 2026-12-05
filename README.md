@@ -87,6 +87,30 @@ start Android. Besides *Closing the window* it has:
   the registration, Android is stopped and started again before the
   sign-in to Google Play.
 
+## Android's files
+
+Android's internal storage (`/storage/emulated/0` in Android) is part of
+Waydroid's data, `~/.local/share/waydroid/data/media/0`, and the device
+user can read and write it: Sailfish OS has the user in the group
+`media_rw`, which owns Android's storage, and Android's default ACLs
+keep new files writable for that group.
+
+The port's Waydroid mounts it on `~/android_storage`, the folder where
+Sailfish OS looks for Android's files (Jolla's Android App Support keeps
+them there): Gallery's album *Android™ storage*, the file index (DCIM,
+Download, Pictures, Podcasts, Music), the storage page in Settings and
+the folders that sandboxed apps may use there (pictures, music, videos,
+documents, downloads). Waydroid's root side mounts it before the user's
+session starts (`waydroid-android-storage@.service`), and when Android
+starts for the first time and makes its storage; an app that was open
+then sees it once it is opened again. Anything else at that path stays
+as it is. *Remove Android* unmounts it, removes the empty folder and
+deletes Android's storage with Android's data.
+
+Files copied there from Sailfish OS appear in Android's Files app at
+once. Android's media database, which its galleries and pickers use,
+lists them after Android's next start, when Android scans its storage.
+
 ## Android apps
 
 The port's Waydroid package writes a launcher for each Android app

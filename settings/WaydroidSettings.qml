@@ -44,7 +44,8 @@ import org.sailfishosopen.waydroidrunner 1.0
 // Settings > Apps > Waydroid. The running instance follows a change at once
 // (Service::closeActionKey). Android can be removed here (Android, the
 // package's QML plugin): Waydroid's packages are part of the image. With
-// Google apps, the page shows the ID for Google Play's registration.
+// Google apps, the page shows the ID for Google Play's registration. The
+// Android section also tells where Android's storage is (~/android_storage).
 ApplicationSettings {
     id: page
 
@@ -122,6 +123,19 @@ ApplicationSettings {
                     return qsTr("Android has been removed. Waydroid offers to set it up again when you open it.")
                 return qsTr("Android is not set up. Waydroid offers to set it up when you open it.")
             }
+        }
+
+        // ~/android_storage: the port's Waydroid mounts Android's storage
+        // there (waydroid-android-storage@.service at login, and at
+        // Android's first start)
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2*x
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.secondaryHighlightColor
+            visible: android.setUp && !parent.removing
+            text: qsTr("Android's storage is the folder android_storage in your home folder: Gallery shows its pictures under Android™ storage. Files you copy there appear in Android's Files app at once, and in Android's galleries after Android's next start.")
         }
 
         Label {
@@ -260,7 +274,7 @@ ApplicationSettings {
                     width: parent.width - 2*x
                     wrapMode: Text.Wrap
                     color: Theme.highlightColor
-                    text: qsTr("Android stops, and its apps, their data and Android itself are deleted from this phone. This cannot be undone.")
+                    text: qsTr("Android stops, and Android itself, its apps, their data and the files in android_storage are deleted from this phone. This cannot be undone.")
                 }
 
                 Label {
