@@ -5,7 +5,7 @@ Name:       waydroid-runner
 %{!?qtc_make:%define qtc_make make}
 %{?qtc_builddir:%define _builddir %qtc_builddir}
 Summary:    Waydroid session wrapper
-Version:    0.9.1
+Version:    0.10.0
 Release:    1
 Group:      Qt/Qt
 License:    BSD-3
@@ -13,9 +13,11 @@ URL:        https://github.com/sailfishos-sony-pdx246/waydroid-runner
 Source0:    %{name}-%{version}.tar.bz2
 Requires:   sailfishsilica-qt5 >= 0.10.9
 # id.waydro.Initializer.Remove (Settings > Apps > Waydroid: Remove Android),
-# id.waydro.ContainerManager.GetGoogleServicesId (the ID for Google Play) and
-# Android's storage in ~/android_storage, which the settings page tells of
-Requires:   waydroid >= 1.6.3-12
+# id.waydro.ContainerManager.GetGoogleServicesId (the ID for Google Play),
+# Android's storage in ~/android_storage, which the settings page tells of,
+# and id.waydro.ContainerManager.ScanMedia (a scan of it when the window
+# comes to the front)
+Requires:   waydroid >= 1.6.3-13
 # invoker and booster-generic start the background instance
 Requires:   mapplauncherd
 # Settings > Apps > Waydroid
@@ -36,7 +38,8 @@ keeps Android running in the background; the launcher shows it again.
 Android apps' launchers and notification taps open them in its window.
 Settings > Apps > Waydroid sets whether closing the window stops Android,
 tells where Android's files are, and removes Android with its apps and
-data, which frees its space.
+data, which frees its space. Files copied into Android's storage from
+Sailfish OS show in Android's galleries once the window comes to the front.
 At the first start it sets Android up through Waydroid's own setup, which
 downloads the images of /usr/share/waydroid-extra/channels.cfg's channels.
 
