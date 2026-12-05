@@ -10,11 +10,16 @@
     </message>
     <message>
         <location filename="../qml/CoverPage.qml" line="72"/>
+        <source>Android needs a restart</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/CoverPage.qml" line="74"/>
         <source>Setting up Android</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/CoverPage.qml" line="73"/>
+        <location filename="../qml/CoverPage.qml" line="75"/>
         <source>Setting up Android, %1 %</source>
         <translation type="unfinished"></translation>
     </message>
@@ -22,12 +27,22 @@
 <context>
     <name>MainPage</name>
     <message>
-        <location filename="../qml/MainPage.qml" line="95"/>
+        <location filename="../qml/MainPage.qml" line="129"/>
+        <source>Restart Android</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/MainPage.qml" line="129"/>
+        <source>Start Android</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/MainPage.qml" line="142"/>
         <source>Stop Waydroid Session</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/MainPage.qml" line="95"/>
+        <location filename="../qml/MainPage.qml" line="142"/>
         <source>Start Waydroid Session</source>
         <translation type="unfinished"></translation>
     </message>
@@ -35,59 +50,91 @@
 <context>
     <name>Runner</name>
     <message>
-        <location filename="../src/runner.cpp" line="57"/>
+        <location filename="../src/runner.cpp" line="76"/>
         <source>Initializing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="122"/>
+        <location filename="../src/runner.cpp" line="144"/>
         <source>Session process not available, cannot start</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="132"/>
+        <location filename="../src/runner.cpp" line="154"/>
         <source>Android is not set up yet</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="141"/>
-        <source>Android session started already. Stop that session and restart this application.</source>
+        <location filename="../src/runner.cpp" line="178"/>
+        <source>Android runs in another Waydroid session. Stop that session to start Android here.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="149"/>
+        <location filename="../src/runner.cpp" line="187"/>
         <source>Starting Android session</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="161"/>
+        <location filename="../src/runner.cpp" line="207"/>
         <source>Stopping Android session</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="223"/>
+        <location filename="../src/runner.cpp" line="269"/>
         <source>Unexpected Wayland display setting for running Android session. Stopping the execution.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="231"/>
+        <location filename="../src/runner.cpp" line="277"/>
         <source>Waiting for Android UI</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="266"/>
+        <location filename="../src/runner.cpp" line="329"/>
+        <source>Android still runs, but its notifications, clipboard and app launchers do not work until it restarts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/runner.cpp" line="332"/>
+        <source>Waydroid&apos;s session crashed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/runner.cpp" line="333"/>
         <source>Android session crashed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="269"/>
+        <location filename="../src/runner.cpp" line="336"/>
+        <source>Waydroid&apos;s session ended with the exit code %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/runner.cpp" line="337"/>
         <source>Android session finished with the exit code %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="272"/>
-        <location filename="../src/runner.cpp" line="289"/>
+        <location filename="../src/runner.cpp" line="340"/>
+        <source>Waydroid&apos;s session ended.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/runner.cpp" line="343"/>
+        <location filename="../src/runner.cpp" line="346"/>
+        <location filename="../src/runner.cpp" line="446"/>
+        <location filename="../src/runner.cpp" line="466"/>
         <source>Android session finished</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/runner.cpp" line="420"/>
+        <source>Stopping Android</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/runner.cpp" line="449"/>
+        <source>Android still runs without its session and could not be stopped.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

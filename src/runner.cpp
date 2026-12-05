@@ -38,17 +38,36 @@
 #include "runner.h"
 #include "setup.h"
 
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QFile>
 #include <QProcessEnvironment>
 #include <QSettings>
 #include <QTimer>
 
 #include <iostream>
 
+#include <unistd.h>
+
 #include <QDebug>
 
 #ifndef WAYDROID_PATH
 #define WAYDROID_PATH "/usr/bin/waydroid"
 #endif
+
+// Waydroid's root service (container manager)
+static QDBusMessage containerCall(const QString &method)
+{
+  QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("id.waydro.Container"),
+                                                     QStringLiteral("/ContainerManager"),
+                                                     QStringLiteral("id.waydro.ContainerManager"),
+                                                     method);
+  call.setAutoStartService(false);
+  return call;
+}
 
 Runner::Runner(QString wayland_socket, QObject *parent):
   QObject(parent),
@@ -116,6 +135,9 @@ Runner::~Runner()
 
 void Runner::start()
 {
+  if (sessionActive())
+    return;
+
   // shouldn't happen
   if (!m_process_session)
     {
@@ -135,15 +157,31 @@ void Runner::start()
       return;
     }
 
-  checkStatus();
-  if (m_status_session_running)
+  // Android left without its session is being stopped: start afterwards
+  if (m_orphan_stop)
     {
-      m_status = tr("Android session started already. Stop that session and restart this application.");
+      m_start_after_stop = true;
+      return;
+    }
+
+  QMap<QString, QString> session = containerSession();
+  if (!session.isEmpty())
+    {
+      // Android still runs for a session of ours that is gone (it crashed,
+      // or was killed together with this app): stop it, then start
+      if (isOrphaned(session))
+        {
+          stopOrphaned(true);
+          return;
+        }
+
+      m_status = tr("Android runs in another Waydroid session. Stop that session to start Android here.");
       m_status_code = Status::ErrorSessionRunning;
       emit statusChanged();
       return;
     }
 
+  m_orphaned = false;
   m_ui_ready = false;
   m_process_session->start(WAYDROID_PATH, QStringList() << "session" << "start");
   m_status = tr("Starting Android session");
@@ -153,6 +191,14 @@ void Runner::start()
 
 void Runner::stopSession()
 {
+  // no session process: Waydroid's own stop would signal the gone session's
+  // process ID (stopOrphaned)
+  if (!sessionActive() && (m_orphaned || m_orphan_stop))
+    {
+      stopOrphaned(false);
+      return;
+    }
+
   if (m_process_stop->state() != QProcess::NotRunning)
     return;
 
@@ -246,6 +292,8 @@ void Runner::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
   onStdErr();
   onStdOut();
 
+  const bool stopAsked = (m_status_code == Status::StoppingSession);
+
   m_ui_ready = false;
   m_pending_app.clear();
 
@@ -262,15 +310,144 @@ void Runner::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
       emit exitCodeChanged(m_exit_code);
     }
 
+  // A session that ends as it should stops Android first. One that crashed
+  // (or was killed) leaves Android running: orphaned. Its record stays with
+  // the root service even if the container has stopped too; it has to go
+  // before a new session can start.
+  const QMap<QString, QString> session = containerSession();
+  m_orphaned = isOrphaned(session);
+  const bool androidRuns = m_orphaned && session.value(QStringLiteral("state")) != QLatin1String("STOPPED");
+
+  // a stop was asked for, and the session crashed on the way: finish it
+  // (onOrphanedStopped reports the end)
+  if (stopAsked && m_orphaned)
+    {
+      stopOrphaned(false);
+      return;
+    }
+
+  const QString orphanedText = tr("Android still runs, but its notifications, clipboard and app launchers do not work until it restarts.");
+
   if (m_crashed) {
-    m_status = tr("Android session crashed");
+    m_status = androidRuns ? tr("Waydroid's session crashed.") + " " + orphanedText
+                           : tr("Android session crashed");
     m_status_code = Status::ErrorCrashed;
   } else if (m_exit_code) {
-    m_status = tr("Android session finished with the exit code %1").arg(m_exit_code);
+    m_status = androidRuns ? tr("Waydroid's session ended with the exit code %1.").arg(m_exit_code) + " " + orphanedText
+                           : tr("Android session finished with the exit code %1").arg(m_exit_code);
+    m_status_code = Status::ErrorExited;
+  } else if (androidRuns) {
+    m_status = tr("Waydroid's session ended.") + " " + orphanedText;
+    m_status_code = Status::ErrorExited;
+  } else if (m_orphaned) {
+    m_status = tr("Android session finished");
     m_status_code = Status::ErrorExited;
   } else {
     m_status = tr("Android session finished");
     m_status_code = Status::Idle;
+  }
+  emit statusChanged();
+  emit exit();
+}
+
+QMap<QString, QString> Runner::containerSession() const
+{
+  QMap<QString, QString> session;
+  QDBusMessage reply = QDBusConnection::systemBus().call(containerCall(QStringLiteral("GetSession")),
+                                                         QDBus::Block, 5000);
+  if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
+    {
+      std::cerr << "No session from Waydroid's service: " << reply.errorMessage().toStdString() << "\n";
+      return session;
+    }
+
+  // a{ss}
+  const QVariant v = reply.arguments().first();
+  if (v.userType() == qMetaTypeId<QDBusArgument>())
+    v.value<QDBusArgument>() >> session;
+  else
+    {
+      const QVariantMap map = v.toMap();
+      for (auto i = map.constBegin(); i != map.constEnd(); ++i)
+        session.insert(i.key(), i.value().toString());
+    }
+  return session;
+}
+
+bool Runner::isOrphaned(const QMap<QString, QString> &session) const
+{
+  if (session.isEmpty() || session.value(QStringLiteral("user_id")) != QString::number(getuid()) ||
+      sessionActive())
+    return false;
+
+  // The recorded session process ("waydroid session start"): still running,
+  // e.g. started in a terminal? Gone, or its ID taken by another process.
+  bool ok = false;
+  const uint pid = session.value(QStringLiteral("pid")).toUInt(&ok);
+  if (!ok || pid == 0)
+    return true;
+  QFile cmdline(QStringLiteral("/proc/%1/cmdline").arg(pid));
+  if (!cmdline.open(QIODevice::ReadOnly))
+    return true;
+  const QList<QByteArray> args = cmdline.readAll().split('\0');
+  bool waydroid = false;
+  for (const QByteArray &a: args)
+    if (a == "waydroid" || a.endsWith("/waydroid"))
+      waydroid = true;
+  return !(waydroid && args.contains("session") && args.contains("start"));
+}
+
+void Runner::stopOrphaned(bool startAfterwards)
+{
+  m_start_after_stop = startAfterwards;
+  if (m_orphan_stop)
+    return;
+
+  // An app asked for meanwhile (launcher, notification) opens after a restart
+  m_orphan_stop = true;
+  m_orphaned = false;
+  m_ui_ready = false;
+
+  QDBusMessage call = containerCall(QStringLiteral("Stop"));
+  // quit_session: no SIGUSR1 to the recorded process ID
+  call << false;
+  // the root service stops the container before it answers
+  QDBusPendingCallWatcher *watcher =
+      new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call, 60000), this);
+  connect(watcher, &QDBusPendingCallWatcher::finished, this, &Runner::onOrphanedStopped);
+
+  std::cerr << "Stopping Android, which still runs without its session\n";
+  m_status = tr("Stopping Android");
+  m_status_code = Status::StoppingSession;
+  emit statusChanged();
+}
+
+void Runner::onOrphanedStopped(QDBusPendingCallWatcher *watcher)
+{
+  watcher->deleteLater();
+  m_orphan_stop = false;
+  if (watcher->isError())
+    std::cerr << "Waydroid's service did not stop Android: " << watcher->error().message().toStdString() << "\n";
+
+  // Stopped: the root service has dropped the session
+  const bool stopped = !isOrphaned(containerSession());
+  const bool startNow = stopped && m_start_after_stop;
+  m_start_after_stop = false;
+  if (startNow)
+    {
+      start();
+      return;
+    }
+
+  // Not stopped: no new attempt by itself (the window offers one)
+  m_pending_app.clear();
+  m_orphaned = !stopped;
+  if (stopped) {
+    m_status = tr("Android session finished");
+    m_status_code = Status::Idle;
+  } else {
+    m_status = tr("Android still runs without its session and could not be stopped.");
+    m_status_code = Status::ErrorUnexpected;
   }
   emit statusChanged();
   emit exit();

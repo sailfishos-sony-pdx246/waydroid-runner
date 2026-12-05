@@ -64,6 +64,27 @@ is not offered: Android's alarm timers are watched with `EPOLLWAKEUP`, so
 a frozen Android holds a `[timerfd]` wakeup source from its next alarm
 on, and the phone cannot suspend until it is thawed.
 
+## When the session crashes
+
+Waydroid's session (`waydroid session start`, the runner's child
+process) links Android to Sailfish OS: notifications, clipboard,
+launchers of new apps, opening apps. If it crashes or is killed, Android
+keeps running without it, and Waydroid's root service keeps the
+session's record, which blocks a new session. The runner reads the
+record (`GetSession()` on `id.waydro.ContainerManager`); if it is the
+user's and its process no longer runs, the runner stops that Android
+through the root service (`Stop(false)`):
+
+- With the window open: a notice on top of Android's display offers
+  *Restart Android*, and the cover offers restart and stop actions.
+  Launchers only show the window; an app opened meanwhile opens after
+  the restart.
+- Closing the window stops it, and the runner quits.
+- With the window closed: Android is restarted once by itself; after a
+  second crash within 5 minutes it is stopped.
+- At the start: the runner stops it first, then starts Android. A
+  session that still runs (one started in a terminal) is left alone.
+
 ## Settings page
 
 Settings > Apps > Waydroid is a page of its own (`settings/`) with a QML
@@ -136,9 +157,9 @@ D-Bus interface on the session bus: service and interface
 |---|---|
 | `activateWindow(as)` | Launcher entry point: without arguments `Show()`, with an Android app's package first `Launch(package)` |
 | `Launch(s)` | Open the Android app with this package (once Android's UI is up) and show the window |
-| `Show()` | Show the window; start Android if it does not run (the setup if Android is not set up yet) |
+| `Show()` | Show the window; start Android if it does not run (the setup if Android is not set up yet), but not while it runs without its session |
 | `Hide()` | Close the window, as the user would; Android keeps running unless the setting is `stop` |
-| `Stop()` | Stop the Android session |
+| `Stop()` | Stop the Android session, or Android left without it |
 | `State` (s) | `setup` (Android is not set up yet), `stopped`, `starting`, `running`, `stopping` or `error`; signal `StateChanged(s)` |
 | `Open` (b) | Whether the window is open, on screen or in the app switcher; signal `OpenChanged(b)` |
 

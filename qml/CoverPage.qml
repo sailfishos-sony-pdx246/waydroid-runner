@@ -68,14 +68,31 @@ CoverBackground {
         font.pixelSize: Theme.fontSizeSmall
         text: runner.statusCode == Runner.WaitingForUI
               ? qsTr("Android is running")
-              : (runner.statusCode == Runner.NotSetUp && setup.state == Setup.Running
-                 ? (setup.progress < 0 ? qsTr("Setting up Android")
-                                       : qsTr("Setting up Android, %1 %").arg(Math.round(100 * setup.progress)))
-                 : runner.status)
+              : (runner.orphaned
+                 ? qsTr("Android needs a restart")
+                 : (runner.statusCode == Runner.NotSetUp && setup.state == Setup.Running
+                    ? (setup.progress < 0 ? qsTr("Setting up Android")
+                                          : qsTr("Setting up Android, %1 %").arg(Math.round(100 * setup.progress)))
+                    : runner.status))
     }
 
     CoverActionList {
         enabled: cover.sessionUp
+
+        CoverAction {
+            iconSource: "image://theme/icon-cover-cancel"
+            onTriggered: runner.stopSession()
+        }
+    }
+
+    // Android still runs without its session (a crash): restart or stop it
+    CoverActionList {
+        enabled: runner.orphaned
+
+        CoverAction {
+            iconSource: "image://theme/icon-cover-refresh"
+            onTriggered: runner.start()
+        }
 
         CoverAction {
             iconSource: "image://theme/icon-cover-cancel"

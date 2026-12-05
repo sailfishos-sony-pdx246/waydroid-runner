@@ -124,8 +124,10 @@ void Service::Launch(const QString &package)
 
 void Service::Show()
 {
-  // Android has stopped or ended since the instance started: start it again
-  if (!m_runner->sessionActive())
+  // Android has stopped or ended since the instance started: start it again.
+  // Not if it still runs without its session (a crash): the window offers
+  // that restart, which closes Android's apps.
+  if (!m_runner->sessionActive() && !m_runner->orphaned())
     m_runner->start();
 
   // Silica's ApplicationWindow shows the window full screen and raises it
@@ -170,7 +172,14 @@ bool Service::eventFilter(QObject *object, QEvent *event)
       // is being set up (onSetupStateChanged, onSetupFinished)
       if (!m_runner->sessionActive())
         {
-          if (m_setup->state() != Setup::State::Running)
+          // Android still runs without its session (a crash): stop it, then
+          // quit (onSessionFinished). Quitting at once would take Android's
+          // display (our compositor) away, and Android's composer would keep
+          // crashing. A restart under way goes on in the background, unless
+          // closing stops Android.
+          if (m_runner->orphaned() || (m_runner->stoppingOrphaned() && stopOnClose()))
+            m_runner->stopSession();
+          else if (!m_runner->stoppingOrphaned() && m_setup->state() != Setup::State::Running)
             qApp->quit();
         }
       else if (stopOnClose())
@@ -181,9 +190,29 @@ bool Service::eventFilter(QObject *object, QEvent *event)
 
 void Service::onSessionFinished()
 {
+  // The window shows how the session ended, and offers a restart
+  if (m_open)
+    return;
+
+  // Closed: Android ran in the background, for its notifications. If the
+  // session crashed and left it running without them, restart it once; after
+  // a second crash within 5 minutes, or if closing stops Android, stop it.
+  // Not after a stop that failed (ErrorUnexpected): no loop.
+  if (m_runner->orphaned() && m_runner->statusCode() != Runner::Status::ErrorUnexpected)
+    {
+      if (!stopOnClose() && (!m_restarted.isValid() || m_restarted.hasExpired(5 * 60 * 1000)))
+        {
+          std::cerr << "Restarting Android, which runs without its session\n";
+          m_restarted.start();
+          m_runner->start();
+        }
+      else
+        m_runner->stopSession();
+      return;
+    }
+
   // Nothing left to run in the background
-  if (!m_open)
-    qApp->quit();
+  qApp->quit();
 }
 
 bool Service::stopOnClose() const

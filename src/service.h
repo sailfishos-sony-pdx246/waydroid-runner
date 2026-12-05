@@ -38,6 +38,7 @@
 #ifndef SERVICE_H
 #define SERVICE_H
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -63,6 +64,12 @@ class Setup;
 //
 // Whenever the window comes to the front while Android runs, Waydroid's root
 // service is asked to have Android scan its storage (onApplicationStateChanged).
+//
+// If Waydroid's session crashes, Android keeps running without it
+// (Runner::orphaned). The open window offers a restart; closing it stops that
+// Android. With the window closed, Android is restarted once by itself (it ran
+// in the background for its notifications); after a second crash within 5
+// minutes it is stopped.
 class Service : public QObject
 {
   Q_OBJECT
@@ -121,6 +128,8 @@ protected:
   MDConfItem *m_close_action;
   QString     m_state;
   bool        m_open{false};
+  // since the last restart by itself (onSessionFinished)
+  QElapsedTimer m_restarted;
 };
 
 #endif // SERVICE_H

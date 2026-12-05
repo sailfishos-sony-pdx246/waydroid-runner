@@ -38,10 +38,13 @@
 #ifndef RUNNER_H
 #define RUNNER_H
 
+#include <QMap>
 #include <QObject>
 #include <QProcess>
 #include <QString>
 #include <QStringList>
+
+class QDBusPendingCallWatcher;
 
 class Runner : public QObject
 {
@@ -51,6 +54,7 @@ class Runner : public QObject
   Q_PROPERTY(int  exitCode READ exitCode NOTIFY exitCodeChanged)
   Q_PROPERTY(QString status READ status NOTIFY statusChanged)
   Q_PROPERTY(Status statusCode READ statusCode NOTIFY statusChanged)
+  Q_PROPERTY(bool orphaned READ orphaned NOTIFY statusChanged)
 
 public:
   enum class Status
@@ -72,6 +76,8 @@ public:
   Runner(QString wayland_socket, QObject *parent=nullptr);
   virtual ~Runner();
 
+  // Starts Android. Android that still runs without its session (orphaned)
+  // is stopped first: a restart.
   Q_INVOKABLE void start();
   Q_INVOKABLE void stopSession();
 
@@ -83,6 +89,14 @@ public:
   bool sessionActive() const;
   // Android's UI is up in our session: its apps can be opened
   bool uiReady() const { return m_ui_ready && m_status_code == Status::WaitingForUI; }
+
+  // Android runs without its session: a session of this user ended (a crash)
+  // and left it running, without the session's links to Sailfish OS
+  // (notifications, clipboard, launchers of new apps, opening apps). The
+  // window offers a restart; start() and stopSession() stop it first.
+  bool orphaned() const { return m_orphaned; }
+  // that Android is being stopped (stopOrphaned)
+  bool stoppingOrphaned() const { return m_orphan_stop; }
 
   bool crashed() const { return m_crashed; }
   int  exitCode() const { return m_exit_code; }
@@ -98,6 +112,18 @@ signals:
 
 protected:
   void checkStatus();
+
+  // The session that Waydroid's root service tracks (GetSession): user_id,
+  // pid, state (the container's), ...; empty if none or no answer
+  QMap<QString, QString> containerSession() const;
+  // that session is of this user, and neither our session process nor the
+  // recorded one runs
+  bool isOrphaned(const QMap<QString, QString> &session) const;
+  // Stops orphaned Android through the root service: Stop(false), which does
+  // not signal the session's recorded process ID (by now it may belong to
+  // another process, which SIGUSR1 would end). Then start() if asked.
+  void stopOrphaned(bool startAfterwards);
+  void onOrphanedStopped(QDBusPendingCallWatcher *watcher);
 
 protected:
   void onError(QProcess::ProcessError error);
@@ -126,6 +152,10 @@ protected:
   QString     m_status_wayland_socket;
   bool        m_crashed{false};
   int         m_exit_code{0};
+  bool        m_orphaned{false};
+  // Stop(false) under way; start() once it is done
+  bool        m_orphan_stop{false};
+  bool        m_start_after_stop{false};
 
 };
 

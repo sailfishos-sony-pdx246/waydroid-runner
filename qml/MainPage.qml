@@ -52,6 +52,9 @@ Page {
     property bool settingsInitDone: false
     // Android is not set up yet: the setup instead of the session's status
     property bool setupShown: runner.statusCode == Runner.NotSetUp
+    // The session ended with an error, or Android still runs without it
+    property bool restartShown: runner.orphaned || runner.statusCode == Runner.ErrorCrashed
+                                || runner.statusCode == Runner.ErrorExited
 
     SetupView {
         anchors.fill: parent
@@ -83,9 +86,53 @@ Page {
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         text: runner.status
-        visible: (!appStarted || appFinished) && !root.setupShown
+        visible: (!appStarted || appFinished) && !root.setupShown && !root.restartShown
         width: root.width - 2*Theme.horizontalPageMargin
         wrapMode: Text.WordWrap
+    }
+
+    // After a crash Android's display may still be there and cover the page:
+    // this sits on top of it (WindowContainer's z is 1)
+    Rectangle {
+        id: restartBanner
+        z: 2
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: restartColumn.height + 2*Theme.paddingLarge
+        color: Theme.rgba(Theme.highlightDimmerColor, 0.9)
+        visible: root.restartShown
+
+        // touches on the banner do not reach Android
+        MouseArea {
+            anchors.fill: parent
+        }
+
+        Column {
+            id: restartColumn
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: Theme.horizontalPageMargin
+            anchors.rightMargin: Theme.horizontalPageMargin
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.paddingLarge
+
+            Label {
+                width: parent.width
+                wrapMode: Text.Wrap
+                color: Theme.highlightColor
+                text: runner.status
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: runner.orphaned ? qsTr("Restart Android") : qsTr("Start Android")
+                onClicked: {
+                    runner.start();
+                    busyInd.running = true;
+                }
+            }
+        }
     }
 
     Button {
@@ -93,7 +140,8 @@ Page {
         anchors.topMargin: Theme.paddingLarge
         anchors.horizontalCenter: parent.horizontalCenter
         text: runner.statusCode == Runner.Idle ? qsTr("Start Waydroid Session") : qsTr("Stop Waydroid Session")
-        visible: runner.statusCode == Runner.ErrorSessionRunning || runner.statusCode == Runner.ErrorUnexpected || runner.statusCode == Runner.Idle
+        visible: (runner.statusCode == Runner.ErrorSessionRunning || runner.statusCode == Runner.ErrorUnexpected || runner.statusCode == Runner.Idle)
+                 && !root.restartShown
 
         onClicked: {
             if (runner.statusCode == Runner.ErrorSessionRunning || runner.statusCode == Runner.ErrorUnexpected) {
@@ -117,8 +165,10 @@ Page {
         onStatusChanged: {
             console.log("Status: ", runner.statusCode, runner.status);
             if (runner.statusCode == Runner.StartingSession) {
-                // started again after the session ended
+                // started again after the session ended: the status shows
+                // until Android's display is back (onNwindowsChanged)
                 appFinished = false;
+                appStarted = false;
                 busyInd.running = true;
             }
         }
