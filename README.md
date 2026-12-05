@@ -109,7 +109,12 @@ deletes Android's storage with Android's data.
 
 Files copied there from Sailfish OS appear in Android's Files app at
 once. Android's media database, which its galleries and pickers use,
-lists them after Android's next start, when Android scans its storage.
+learns of them by a scan of the storage: whenever the window comes to
+the front while Android runs, the runner asks Waydroid's root service
+for one (`ScanMedia()` on `id.waydro.ContainerManager`, object
+`/ContainerManager`, a patch of the port's Waydroid), which has Android
+scan its storage if anything there changed since the last scan. Android
+also scans it at its start.
 
 ## Android apps
 

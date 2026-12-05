@@ -81,6 +81,8 @@ public:
 
   // the session process runs (starting, running or stopping Android)
   bool sessionActive() const;
+  // Android's UI is up in our session: its apps can be opened
+  bool uiReady() const { return m_ui_ready && m_status_code == Status::WaitingForUI; }
 
   bool crashed() const { return m_crashed; }
   int  exitCode() const { return m_exit_code; }

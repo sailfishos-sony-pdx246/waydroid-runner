@@ -60,6 +60,9 @@ class Setup;
 // application with a cover whenever it is not on screen (in the app switcher,
 // display off). The window is closed only by a close event (Lipstick's
 // close, Hide()) and open again once it is shown.
+//
+// Whenever the window comes to the front while Android runs, Waydroid's root
+// service is asked to have Android scan its storage (onApplicationStateChanged).
 class Service : public QObject
 {
   Q_OBJECT
@@ -109,6 +112,7 @@ protected:
   bool stopOnClose() const;
   void onSetupStateChanged();
   void onSetupFinished();
+  void onApplicationStateChanged(Qt::ApplicationState state);
 
 protected:
   QQuickView *m_view;

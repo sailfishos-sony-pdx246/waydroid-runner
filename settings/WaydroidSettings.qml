@@ -135,7 +135,7 @@ ApplicationSettings {
             font.pixelSize: Theme.fontSizeSmall
             color: Theme.secondaryHighlightColor
             visible: android.setUp && !parent.removing
-            text: qsTr("Android's storage is the folder android_storage in your home folder: Gallery shows its pictures under Android™ storage. Files you copy there appear in Android's Files app at once, and in Android's galleries after Android's next start.")
+            text: qsTr("Android's storage is the folder android_storage in your home folder: Gallery shows its pictures under Android™ storage. Files you copy there appear in Android's Files app at once, and in Android's galleries when you switch to Android.")
         }
 
         Label {

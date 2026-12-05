@@ -41,6 +41,7 @@
 
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QMetaObject>
@@ -70,6 +71,8 @@ Service::Service(QQuickView *view, Runner *runner, Setup *setup, QObject *parent
 
   m_close_action = new MDConfItem(closeActionKey, this);
   connect(m_close_action, &MDConfItem::valueChanged, this, &Service::onCloseActionChanged);
+
+  connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, &Service::onApplicationStateChanged);
 }
 
 QString Service::state() const
@@ -204,6 +207,24 @@ void Service::onSetupFinished()
     m_runner->start();
   else if (!m_runner->sessionActive())
     qApp->quit();
+}
+
+void Service::onApplicationStateChanged(Qt::ApplicationState state)
+{
+  // Files copied into Android's storage from Sailfish OS (~/android_storage)
+  // reach Android's galleries and pickers only by a scan of the storage. So
+  // whenever the window comes to the front while Android runs, Waydroid's
+  // root service is asked for one (ScanMedia on its ContainerManager, a patch
+  // of the port's Waydroid); it scans if the storage changed since the last
+  // scan. Not before Android's UI is up: Android scans at its start anyway.
+  if (state != Qt::ApplicationActive || !m_runner->uiReady())
+    return;
+  QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("id.waydro.Container"),
+                                                     QStringLiteral("/ContainerManager"),
+                                                     QStringLiteral("id.waydro.ContainerManager"),
+                                                     QStringLiteral("ScanMedia"));
+  call.setAutoStartService(false);
+  QDBusConnection::systemBus().asyncCall(call);
 }
 
 void Service::onCloseActionChanged()
