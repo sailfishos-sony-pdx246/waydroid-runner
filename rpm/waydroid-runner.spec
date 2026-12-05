@@ -5,7 +5,7 @@ Name:       waydroid-runner
 %{!?qtc_make:%define qtc_make make}
 %{?qtc_builddir:%define _builddir %qtc_builddir}
 Summary:    Waydroid session wrapper
-Version:    0.10.0
+Version:    0.11.0
 Release:    1
 Group:      Qt/Qt
 License:    BSD-3
@@ -36,6 +36,9 @@ BuildRequires:  qt5-qttools-linguist
 Wrapper for running Waydroid session on Sailfish. Closing its window
 keeps Android running in the background; the launcher shows it again.
 Android apps' launchers and notification taps open them in its window.
+If Waydroid's session crashes and leaves Android running, the window
+offers a restart, closing it stops Android, and in the background it
+restarts Android once by itself.
 Settings > Apps > Waydroid sets whether closing the window stops Android,
 tells where Android's files are, and removes Android with its apps and
 data, which frees its space. Files copied into Android's storage from
