@@ -1,8 +1,10 @@
 # Waydroid Runner
 
 This is a helper program for running Waydroid session on Sailfish. It
-starts a new session when launched. The runner is the Wayland compositor
-that Android draws into, so Android lives as long as the runner does.
+starts a new session when launched. Either every Android app gets a
+window of its own on Sailfish OS's display (below), or the runner is the
+Wayland compositor that Android draws into and shows all of Android in
+its window. Either way Android lives as long as the runner does.
 
 ## Setting Android up
 
@@ -115,6 +117,12 @@ plugin (`plugin/`, `org.sailfishosopen.waydroidrunner`) that reads
 Android's state without starting the app, whose D-Bus activation would
 start Android. Besides *Closing the window* it has:
 
+- *Android settings*: Android's Settings app, for Android apps'
+  permissions, notifications and storage and for uninstalling them
+  (`Launch()` with `com.android.settings`).
+- *Stop Android*, while Android runs: the runner's `Stop()`. Android's
+  apps close; opening one starts Android again.
+
 - *Updates*: each time the page opens, the plugin fetches the channel
   files that the update would use (`channels.cfg`'s channels with the
   system type and vendor file of `waydroid.cfg`) and finds the first
@@ -167,17 +175,47 @@ for one (`ScanMedia()` on `id.waydro.ContainerManager`, object
 scan its storage if anything there changed since the last scan. Android
 also scans it at its start.
 
+## A window per app
+
+With the port's display driver for Android, every Android app opens in a
+window of its own, as with Jolla's Android App Support: its own entry
+and cover in the app switcher, and its launcher brings it back. Lipstick
+offers the `alien_manager` protocol for this. A window made through it
+belongs to the launcher whose `X-apkd-packageName` is the app's package,
+which the port's Waydroid writes into Android apps' launchers.
+
+The runner decides at each start of Android. All of these must hold:
+
+- The switch is on: `persist.waydroid.alien_windows` under `[properties]`
+  in `/var/lib/waydroid/waydroid.cfg` is not `false`.
+- The display driver is there for the installed Android images: the
+  distribution's overlay of Android parts in
+  `/usr/share/waydroid-extra/overlay`, which the port's Waydroid mounts
+  over the images only when the build times in `overlay.cfg` are those of
+  the installed images.
+- Lipstick offers `alien_manager`, version 2 or later.
+
+Android then runs on Sailfish OS's display instead of in the runner's
+window, which shows only the setup, an update, errors, and a starting
+screen with the app's icon and name for an app opened while Android
+starts. Once Android has booted, the runner checks that the display
+driver made the windows (`waydroid.alien_windows` is `1`); if not,
+Android starts again in the runner's window. Android keeps running when
+the last app's window closes; *Stop Android* in the settings stops it.
+
 ## Android apps
 
 The port's Waydroid package writes a launcher for each Android app
 (`~/.local/share/applications/waydroid.<package>.desktop`) that calls
 `activateWindow` with the app's package (`X-Maemo-Fixed-Args`, no
-`Exec`): the runner starts Android if needed, opens the app with
-`waydroid app launch` once Android's UI is up, and shows its window.
-Its `app launch` keeps the full UI while it is shown, so the app opens
-in the runner's window. A tap on an Android notification calls `Show()`
+`Exec`): the runner starts Android if needed and opens the app with
+`waydroid app launch` once Android is up. With a window per app it
+opens in its own window. Otherwise the runner shows its window, and
+Waydroid's `app launch` keeps the full UI while it is shown, so the app
+opens there. A tap on an Android notification calls `Show()`
 (Lipstick's remote action `x-nemo-remote-action-default`), while Android
-opens the notification's target.
+opens the notification's target: in the app's own window, or in the
+runner's window, which `Show()` brings up.
 
 D-Bus interface on the session bus: service and interface
 `org.sailfishosopen.WaydroidRunner`, object
@@ -185,9 +223,9 @@ D-Bus interface on the session bus: service and interface
 
 | Member | |
 |---|---|
-| `activateWindow(as)` | Launcher entry point: without arguments `Show()`, with an Android app's package first `Launch(package)` |
-| `Launch(s)` | Open the Android app with this package (once Android's UI is up) and show the window |
-| `Show()` | Show the window; start Android if it does not run (the setup if Android is not set up yet), but not while it runs without its session |
+| `activateWindow(as)` | Launcher entry point: without arguments start Android if needed and show the window, with an Android app's package first `Launch(package)` |
+| `Launch(s)` | Open the Android app with this package (once Android is up): in its own window, or in the runner's window, which it shows |
+| `Show()` | Show the window; start Android if it does not run (the setup if Android is not set up yet), but not while it runs without its session. While Android runs with a window per app it does nothing |
 | `Hide()` | Close the window, as the user would; Android keeps running unless the setting is `stop` |
 | `Stop()` | Stop the Android session, or Android left without it |
 | `Update()` | Update Android: stop it, run the update in the window and start Android again (the settings page's *Update Android*); without Android set up, `Show()` |
@@ -206,4 +244,8 @@ and adaptation of it for Sailfish:
 first evolved into [Flatpak
 Runner](https://github.com/sailfishos-flatpak/flatpak-runner) and
 adopted here for managing Waydroid session.
+
+The window per app, its starting screen and the session's end with the
+runner come from the Sailfish OS port for the Nothing Phone (3a)
+([sfosasteroids/waydroid-runner](https://github.com/sfosasteroids/waydroid-runner)).
 
