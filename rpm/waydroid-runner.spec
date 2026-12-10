@@ -5,7 +5,7 @@ Name:       waydroid-runner
 %{!?qtc_make:%define qtc_make make}
 %{?qtc_builddir:%define _builddir %qtc_builddir}
 Summary:    Waydroid session wrapper
-Version:    0.12.0
+Version:    0.13.0
 Release:    1
 Group:      Qt/Qt
 License:    BSD-3
@@ -15,9 +15,11 @@ Requires:   sailfishsilica-qt5 >= 0.10.9
 # id.waydro.Initializer.Remove (Settings > Apps > Waydroid: Remove Android),
 # id.waydro.ContainerManager.GetGoogleServicesId (the ID for Google Play),
 # Android's storage in ~/android_storage, which the settings page tells of,
-# and id.waydro.ContainerManager.ScanMedia (a scan of it when the window
-# comes to the front)
-Requires:   waydroid >= 1.6.3-13
+# id.waydro.ContainerManager.ScanMedia (a scan of it when the window comes
+# to the front), and for a window per app the overlay of Android parts for
+# the installed images (1.6.3-15), launchers that the home screen matches
+# with the apps' windows and an Android that is never frozen (1.6.3-16)
+Requires:   waydroid >= 1.6.3-16
 # invoker and booster-generic start the background instance
 Requires:   mapplauncherd
 # Settings > Apps > Waydroid
@@ -38,20 +40,23 @@ BuildRequires:  qt5-qttools-linguist
 %description
 Wrapper for running Waydroid session on Sailfish. Closing its window
 keeps Android running in the background; the launcher shows it again.
-On a compositor with alien_manager (lipstick) every Android app opens
-in a window of its own, with its own entry in the app switcher; otherwise
-Android apps' launchers and notification taps open them in its window.
+With the port's display driver for Android (in the distribution's overlay
+of Android parts, for the installed Android images) and lipstick's
+alien_manager, every Android app opens in a window of its own, with its own
+entry in the app switcher, and shows a starting screen while Android
+starts; otherwise Android apps' launchers and notification taps open them
+in its window.
 If Waydroid's session crashes and leaves Android running, the window
 offers a restart, closing it stops Android, and in the background it
 restarts Android once by itself.
 Settings > Apps > Waydroid sets whether closing the window stops Android,
-tells where Android's files are, updates Android when its download channel
-offers a newer build (its apps and data stay), and removes Android with its
-apps and data, which frees its space. Files copied into Android's storage
-from Sailfish OS show in Android's galleries once the window comes to the
-front. At the first start it sets Android up through Waydroid's own setup,
-which downloads the images of /usr/share/waydroid-extra/channels.cfg's
-channels.
+stops Android, opens Android's settings, tells where Android's files are,
+updates Android when its download channel offers a newer build (its apps
+and data stay), and removes Android with its apps and data, which frees its
+space. Files copied into Android's storage from Sailfish OS show in
+Android's galleries once the window comes to the front. At the first start
+it sets Android up through Waydroid's own setup, which downloads the images
+of /usr/share/waydroid-extra/channels.cfg's channels.
 
 PackageName: Waydroid Runner
 Type: desktop-application
