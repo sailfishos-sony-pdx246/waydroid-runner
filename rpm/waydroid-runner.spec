@@ -5,7 +5,7 @@ Name:       waydroid-runner
 %{!?qtc_make:%define qtc_make make}
 %{?qtc_builddir:%define _builddir %qtc_builddir}
 Summary:    Waydroid session wrapper
-Version:    0.11.0
+Version:    0.12.0
 Release:    1
 Group:      Qt/Qt
 License:    BSD-3
@@ -42,11 +42,13 @@ If Waydroid's session crashes and leaves Android running, the window
 offers a restart, closing it stops Android, and in the background it
 restarts Android once by itself.
 Settings > Apps > Waydroid sets whether closing the window stops Android,
-tells where Android's files are, and removes Android with its apps and
-data, which frees its space. Files copied into Android's storage from
-Sailfish OS show in Android's galleries once the window comes to the front.
-At the first start it sets Android up through Waydroid's own setup, which
-downloads the images of /usr/share/waydroid-extra/channels.cfg's channels.
+tells where Android's files are, updates Android when its download channel
+offers a newer build (its apps and data stay), and removes Android with its
+apps and data, which frees its space. Files copied into Android's storage
+from Sailfish OS show in Android's galleries once the window comes to the
+front. At the first start it sets Android up through Waydroid's own setup,
+which downloads the images of /usr/share/waydroid-extra/channels.cfg's
+channels.
 
 PackageName: Waydroid Runner
 Type: desktop-application
