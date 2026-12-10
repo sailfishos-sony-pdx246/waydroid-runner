@@ -80,9 +80,10 @@ public:
   };
   Q_ENUM(Status);
 
-  // appWindows: Android runs on the session's compositor with a window per
-  // app (appwindows.h) instead of in the runner's window
-  Runner(QString wayland_socket, bool appWindows, QObject *parent=nullptr);
+  // Android's display: nestedSocket, the runner's compositor (all of Android
+  // in its window), or hostSocket, the session's compositor with a window
+  // per app (appwindows.h). Each start() decides.
+  Runner(QString nestedSocket, QString hostSocket, QObject *parent=nullptr);
   virtual ~Runner();
 
   // Starts Android. Android that still runs without its session (orphaned)
@@ -99,6 +100,7 @@ public:
   // Android is up, the last requested app waits for it.
   Q_INVOKABLE void launchApp(const QString &package);
 
+  // Android runs with a window per app (since its last start)
   bool appWindows() const { return m_app_windows; }
 
   // The starting screen's app: name and icon from its launcher
@@ -133,6 +135,8 @@ signals:
   // "waydroid app launch" has returned: Android has started and opened the
   // app (its window comes next)
   void appLaunched();
+  // Android starts again in the runner's window (checkAppWindows): show it
+  void windowNeeded();
 
   void exit();
 
@@ -161,6 +165,10 @@ protected:
   // sys.boot_completed): apps can be opened, the starting screen can go
   void setAndroidReady();
   void checkBooted();
+  // With per-app windows: that Android's display driver made them
+  // (waydroid.alien_windows). If not, Android starts again in the window.
+  void checkAppWindows();
+  void setWaylandDisplay(const QString &socket);
   void onStdOut();
   void onStdErr();
   void launchPendingApp();
@@ -171,8 +179,17 @@ protected:
   QProcess   *m_process_stop{nullptr};
   QProcess   *m_process_launch{nullptr};
   QProcess   *m_process_boot{nullptr};
+  QProcess   *m_process_alien{nullptr};
+  QString     m_nested_socket;
+  QString     m_host_socket;
+  // the display of the session (m_nested_socket or m_host_socket)
   QString     m_wayland_socket;
   bool        m_app_windows{false};
+  // Android's display driver made no windows per app: the runner's window
+  // from now on, and the start that found it out is redone there
+  bool        m_app_windows_failed{false};
+  bool        m_restart_in_window{false};
+  QString     m_last_app;
   QString     m_pending_app;
   QString     m_starting_app_name;
   QString     m_starting_app_icon;

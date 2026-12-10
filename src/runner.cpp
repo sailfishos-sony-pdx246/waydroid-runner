@@ -36,6 +36,7 @@
 ****************************************************************************/
 
 #include "runner.h"
+#include "appwindows.h"
 #include "setup.h"
 
 #include <QDBusArgument>
@@ -91,16 +92,17 @@ protected:
 };
 }
 
-Runner::Runner(QString wayland_socket, bool appWindows, QObject *parent):
+Runner::Runner(QString nestedSocket, QString hostSocket, QObject *parent):
   QObject(parent),
-  m_wayland_socket(wayland_socket),
-  m_app_windows(appWindows)
+  m_nested_socket(nestedSocket),
+  m_host_socket(hostSocket),
+  m_wayland_socket(nestedSocket)
 {
   m_status = tr("Initializing");
   m_status_code = Status::Idle;
-  // Wayland
+  // Wayland: the runner's window until start() decides
   QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-  env.insert("WAYLAND_DISPLAY", wayland_socket);
+  env.insert("WAYLAND_DISPLAY", m_wayland_socket);
 
   // prepare processes
   m_process_session = new SessionProcess(this);
@@ -141,6 +143,24 @@ Runner::Runner(QString wayland_socket, bool appWindows, QObject *parent):
               setAndroidReady();
             else
               QTimer::singleShot(2000, this, &Runner::checkBooted);
+          });
+
+  // "waydroid prop get waydroid.alien_windows" once Android has booted with
+  // per-app windows
+  m_process_alien = new QProcess(this);
+  m_process_alien->setProcessEnvironment(env);
+  connect(m_process_alien, static_cast<void(QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
+          this, [this]() {
+            const QByteArray value = m_process_alien->readAllStandardOutput().trimmed();
+            m_process_alien->readAllStandardError();
+            if (value.endsWith("1") || !m_app_windows || !sessionActive() ||
+                m_status_code == Status::StoppingSession)
+              return;
+            std::cerr << "Android's display driver made no window per app: "
+                         "starting Android again in the runner's window" << std::endl;
+            m_app_windows_failed = true;
+            m_restart_in_window = true;
+            stopSession();
           });
 
   // "waydroid app launch", one at a time
@@ -228,8 +248,16 @@ void Runner::start()
   m_orphaned = false;
   m_ui_ready = false;
   m_android_ready = false;
-  // Per-app windows need no option: Waydroid's compositor makes them when
-  // lipstick offers alien_manager, with Android in its phone mode
+
+  // Android's display (appwindows.h): lipstick's own with a window per app
+  // when Android's display driver can make them, else the runner's window.
+  // Per-app windows need no option: Waydroid's display driver makes them
+  // when lipstick offers alien_manager, with Android in its phone mode.
+  m_app_windows = !m_app_windows_failed && appWindowsAvailable();
+  setWaylandDisplay(m_app_windows ? m_host_socket : m_nested_socket);
+  std::cerr << (m_app_windows ? "Per-app windows on " : "Android in the runner's window, on ")
+            << m_wayland_socket.toStdString() << std::endl;
+
   m_process_session->start(WAYDROID_PATH, QStringList() << "session" << "start");
   m_status = tr("Starting Android session");
   m_status_code = Status::StartingSession;
@@ -280,6 +308,7 @@ void Runner::setUpdating(bool updating)
 void Runner::launchApp(const QString &package)
 {
   m_pending_app = package;
+  m_last_app = package;
   launchPendingApp();
 }
 
@@ -414,6 +443,8 @@ void Runner::setAndroidReady()
     return;
   m_android_ready = true;
   std::cout << "Android has booted" << std::endl;
+  if (m_app_windows)
+    checkAppWindows();
   if (m_app_windows && m_status_code == Status::StartingSession && sessionActive())
     onCheckSession();
 }
@@ -427,6 +458,27 @@ void Runner::checkBooted()
   if (m_process_boot->state() != QProcess::NotRunning)
     return;
   m_process_boot->start(WAYDROID_PATH, QStringList() << "prop" << "get" << "sys.boot_completed");
+}
+
+void Runner::checkAppWindows()
+{
+  // The display driver sets it when it uses lipstick's alien_manager, early
+  // in Android's start. It is not there with Android's own display driver
+  // (an overlay that is not mounted), or with persist.waydroid.alien_windows
+  // set to false in Android itself.
+  if (m_process_alien->state() == QProcess::NotRunning)
+    m_process_alien->start(WAYDROID_PATH, QStringList() << "prop" << "get" << "waydroid.alien_windows");
+}
+
+void Runner::setWaylandDisplay(const QString &socket)
+{
+  m_wayland_socket = socket;
+  for (QProcess *process : {m_process_session, m_process_fullui, m_process_launch, m_process_boot, m_process_alien})
+    {
+      QProcessEnvironment env = process->processEnvironment();
+      env.insert("WAYLAND_DISPLAY", socket);
+      process->setProcessEnvironment(env);
+    }
 }
 
 void Runner::onError(QProcess::ProcessError /*error*/)
@@ -472,6 +524,21 @@ void Runner::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
     {
       stopOrphaned(false);
       return;
+    }
+
+  // Android's display driver made no window per app (checkAppWindows):
+  // Android starts again, in the runner's window, with the last app
+  if (m_restart_in_window)
+    {
+      m_restart_in_window = false;
+      if (stopAsked && !m_orphaned && !c && !exitCode)
+        {
+          start();
+          if (!m_last_app.isEmpty())
+            launchApp(m_last_app);
+          emit windowNeeded();
+          return;
+        }
     }
 
   const QString orphanedText = tr("Android still runs, but its notifications, clipboard and app launchers do not work until it restarts.");

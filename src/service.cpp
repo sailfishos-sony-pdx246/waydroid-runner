@@ -71,6 +71,7 @@ Service::Service(QQuickView *view, Runner *runner, Setup *setup, QObject *parent
   m_view->installEventFilter(this);
 
   connect(m_runner, &Runner::appLaunched, this, [this]() { m_starting_launched = true; });
+  connect(m_runner, &Runner::windowNeeded, this, &Service::Show);
   connect(m_view, &QWindow::activeChanged, this, &Service::onActiveChanged);
 
   m_close_action = new MDConfItem(closeActionKey, this);
@@ -127,20 +128,20 @@ void Service::Launch(const QString &package)
 {
   m_called = true;
   m_runner->launchApp(package);
-  if (!m_runner->appWindows())
-    {
-      Show();
-      return;
-    }
 
-  // The app opens in a window of its own. The runner's window is needed
-  // only when Android cannot start: to set it up, or to tell why.
-  if (!m_runner->sessionActive())
+  // Android's start decides whether the app opens in a window of its own
+  // (Runner::start). Not if Android still runs without its session (a
+  // crash): the runner's window offers that restart, as in Show.
+  if (!m_runner->sessionActive() && !m_runner->orphaned())
     m_runner->start();
+
+  // In the runner's window. Also when Android cannot start (not set up, an
+  // update, an error): the window tells why.
   Runner::Status s = m_runner->statusCode();
-  if (s == Runner::Status::NotSetUp || static_cast<int>(s) < 0)
+  if (!m_runner->appWindows() || !m_runner->sessionActive() ||
+      s == Runner::Status::NotSetUp || static_cast<int>(s) < 0)
     {
-      Show();
+      showWindow();
       return;
     }
 

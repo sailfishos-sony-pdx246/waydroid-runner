@@ -50,7 +50,6 @@
 
 #include <iostream>
 
-#include "appwindows.h"
 #include "qmlcompositor.h"
 #include "runner.h"
 #include "service.h"
@@ -95,32 +94,23 @@ int main(int argc, char *argv[])
 
     QQuickView *view = SailfishApp::createView();
 
-    // Android's display: lipstick's own with a window per app (appwindows.h),
-    // or a nested compositor in the runner's window
-    bool appWindows = compositorOffersAlienManager();
-    QString socket;
-    QmlCompositor *compositor = nullptr;
-    if (appWindows)
+    // Android's display: a nested compositor in the runner's window, or
+    // lipstick's own with a window per app (appwindows.h). Android's start
+    // decides (Runner::start), as Android's images and the overlay for them
+    // may change meanwhile (Update).
+    QString socket = getFreeWaylandSocket();
+    if (socket.isEmpty())
       {
-        socket = QString::fromLocal8Bit(qgetenv("WAYLAND_DISPLAY"));
-        std::cerr << "Per-app windows on " << socket.toStdString() << "\n";
+        std::cerr << "Cannot find empty socket\n";
+        return -1;
       }
-    else
-      {
-        socket = getFreeWaylandSocket();
-        if (socket.isEmpty())
-          {
-            std::cerr << "Cannot find empty socket\n";
-            return -1;
-          }
-        std::cerr << "Wayland socket: " << socket.toStdString() << "\n";
-        compositor = new QmlCompositor(view, socket.toStdString().c_str());
-        QObject::connect(view, SIGNAL(afterRendering()), compositor, SLOT(sendCallbacks()));
-      }
+    std::cerr << "Wayland socket: " << socket.toStdString() << "\n";
+    QmlCompositor *compositor = new QmlCompositor(view, socket.toStdString().c_str());
+    QObject::connect(view, SIGNAL(afterRendering()), compositor, SLOT(sendCallbacks()));
     view->rootContext()->setContextProperty("compositor", compositor);
 
     // runner
-    Runner *runner = new Runner(socket, appWindows, app);
+    Runner *runner = new Runner(socket, QString::fromLocal8Bit(qgetenv("WAYLAND_DISPLAY")), app);
     view->rootContext()->setContextProperty("runner", runner);
 
     // first start: Android's setup (the window shows it while the runner's
@@ -144,12 +134,9 @@ int main(int argc, char *argv[])
       }
 
     view->setSource(SailfishApp::pathTo("qml/main.qml"));
-    if (compositor)
-      {
-        QObject *firstPage = view->rootObject()->findChild<QObject*>("mainPage");
-        QObject::connect(compositor, SIGNAL(windowAdded(QVariant)), firstPage, SLOT(windowAdded(QVariant)));
-        QObject::connect(compositor, SIGNAL(windowResized(QVariant)), firstPage, SLOT(windowResized(QVariant)));
-      }
+    QObject *firstPage = view->rootObject()->findChild<QObject*>("mainPage");
+    QObject::connect(compositor, SIGNAL(windowAdded(QVariant)), firstPage, SLOT(windowAdded(QVariant)));
+    QObject::connect(compositor, SIGNAL(windowResized(QVariant)), firstPage, SLOT(windowResized(QVariant)));
 
     if (prestart)
       {
@@ -165,7 +152,7 @@ int main(int argc, char *argv[])
     else
       runner->start();
 
-    if (prestart && compositor)
+    if (prestart)
       {
         // Android sizes its display from the compositor's output, which
         // follows the window: give both the screen's size before the
@@ -174,7 +161,7 @@ int main(int argc, char *argv[])
         view->resize(size);
         compositor->setSize(size.width(), size.height());
       }
-    else if (!prestart)
+    else
       {
         view->create();
         view->show();
