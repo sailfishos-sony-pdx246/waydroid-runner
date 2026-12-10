@@ -121,7 +121,7 @@ void Service::activateWindow(const QStringList &args)
   if (!args.isEmpty() && !args.first().isEmpty())
     Launch(args.first());
   else
-    Show();
+    openWindow();
 }
 
 void Service::Launch(const QString &package)
@@ -153,7 +153,7 @@ void Service::Launch(const QString &package)
       m_runner->setStartingApp(package);
       m_starting = true;
       m_starting_launched = false;
-      Show();
+      showWindow();
     }
 }
 
@@ -173,6 +173,17 @@ void Service::onActiveChanged()
 void Service::Show()
 {
   m_called = true;
+  // A notification's tap (Waydroid's x-nemo-remote-action-default) while
+  // Android runs with a window per app: Android opens the notification's
+  // target in the app's own window, which the runner's would cover
+  if (m_runner->appWindows() && m_runner->sessionActive() && m_runner->uiReady())
+    return;
+
+  openWindow();
+}
+
+void Service::openWindow()
+{
   // Android has stopped or ended since the instance started: start it again.
   // Not if it still runs without its session (a crash): the window offers
   // that restart, which closes Android's apps. Not during an update either

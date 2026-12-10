@@ -110,7 +110,9 @@ public slots:
   // Open an Android app: in a window of its own (per-app windows), or in
   // the runner's window, and show it
   Q_SCRIPTABLE void Launch(const QString &package);
-  // Show the window; starts Android if it does not run
+  // Show the window; starts Android if it does not run. With a window per
+  // app and Android running it does nothing: a notification's tap, whose
+  // target Android opens in the app's own window.
   Q_SCRIPTABLE void Show();
   // As if the user closed the window: Android keeps running, unless the
   // setting is "stop"
@@ -131,6 +133,8 @@ protected:
   bool eventFilter(QObject *object, QEvent *event) override;
   // show the window, without starting Android
   void showWindow();
+  // Start Android if needed, and show the window
+  void openWindow();
   // Android does not run: the update itself
   void startUpdate();
   void onStatusChanged();
