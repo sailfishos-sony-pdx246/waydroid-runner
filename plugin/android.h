@@ -42,6 +42,7 @@
 #include <QString>
 
 class QDBusPendingCallWatcher;
+class QDBusServiceWatcher;
 class QNetworkAccessManager;
 class QNetworkReply;
 
@@ -76,6 +77,10 @@ class Android : public QObject
   Q_PROPERTY(bool googleApps READ googleApps NOTIFY filesChanged)
   Q_PROPERTY(qint64 bytesUsed READ bytesUsed NOTIFY filesChanged)
   Q_PROPERTY(State state READ state NOTIFY stateChanged)
+  // Android in the Waydroid app: "running", "starting", "stopping",
+  // "stopped", "setup", "updating" or "error" (its D-Bus State); empty while
+  // the app does not run
+  Q_PROPERTY(QString runnerState READ runnerState NOTIFY runnerStateChanged)
   Q_PROPERTY(QString error READ error NOTIFY stateChanged)
   Q_PROPERTY(QString errorDetail READ errorDetail NOTIFY stateChanged)
   Q_PROPERTY(QString googleServicesId READ googleServicesId NOTIFY googleServicesIdChanged)
@@ -132,20 +137,30 @@ public:
   qint64 updateBytesNeeded() const;
   // free space where Waydroid keeps the images; -1 if unknown
   qint64 bytesFree() const { return m_bytes_free; }
+  QString runnerState() const { return m_runner_state; }
 
   Q_INVOKABLE void refresh();
   Q_INVOKABLE void remove();
   Q_INVOKABLE void readGoogleServicesId();
   Q_INVOKABLE void checkForUpdate();
   Q_INVOKABLE void update();
+  // Stop Android: its apps close. Through the Waydroid app, which is not
+  // started for this.
+  Q_INVOKABLE void stopAndroid();
+  // Android's Settings app (apps' permissions, storage, uninstalling them),
+  // opened through the Waydroid app, which starts Android if needed
+  Q_INVOKABLE void openAndroidSettings();
 
 signals:
+  void runnerStateChanged();
   void filesChanged();
   void stateChanged();
   void googleServicesIdChanged();
   void updateChanged();
 
 private slots:
+  void onRunnerStateChanged(const QString &state);
+  void readRunnerState();
   void onRemoveReply(QDBusPendingCallWatcher *watcher);
   void onGoogleServicesIdReply(QDBusPendingCallWatcher *watcher);
   void onUpdateReply(QDBusPendingCallWatcher *watcher);
@@ -188,6 +203,8 @@ private:
   qint64  m_update_build{0};
   qint64  m_update_bytes{0};
   qint64  m_bytes_free{-1};
+  QString m_runner_state;
+  QDBusServiceWatcher *m_runner_watcher{nullptr};
 };
 
 #endif // ANDROID_H

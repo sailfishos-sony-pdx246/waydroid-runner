@@ -153,6 +153,42 @@ ApplicationSettings {
             text: qsTr("Android's storage is the folder android_storage in your home folder: Gallery shows its pictures under Android™ storage. Files you copy there appear in Android's Files app at once, and in Android's galleries when you switch to Android.")
         }
 
+        // Android's own settings: with a window per app there is no Android
+        // home screen to open them from
+        Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: android.setUp && !parent.removing
+            text: qsTr("Android settings")
+            onClicked: android.openAndroidSettings()
+        }
+
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2*x
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.secondaryHighlightColor
+            visible: android.setUp && !parent.removing
+            text: qsTr("Android's Settings app: permissions, notifications and storage of Android's apps, and uninstalling them.")
+        }
+
+        Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: !parent.removing && (android.runnerState === "running" || android.runnerState === "starting")
+            text: qsTr("Stop Android")
+            onClicked: android.stopAndroid()
+        }
+
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2*x
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.secondaryHighlightColor
+            visible: !parent.removing && (android.runnerState === "running" || android.runnerState === "starting")
+            text: qsTr("Android runs and closes its apps when it stops. Opening an Android app starts it again; until then its apps show no notifications.")
+        }
+
         Label {
             x: Theme.horizontalPageMargin
             width: parent.width - 2*x

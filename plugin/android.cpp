@@ -45,6 +45,8 @@
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
+#include <QDBusVariant>
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
@@ -98,6 +100,60 @@ Android::Android(QObject *parent):
   QObject(parent)
 {
   refresh();
+
+  // The Waydroid app's Android: its state while the app runs
+  QDBusConnection session = QDBusConnection::sessionBus();
+  session.connect(runnerService, runnerPath, runnerService, QStringLiteral("StateChanged"),
+                  this, SLOT(onRunnerStateChanged(QString)));
+  m_runner_watcher = new QDBusServiceWatcher(runnerService, session,
+                                             QDBusServiceWatcher::WatchForOwnerChange, this);
+  connect(m_runner_watcher, &QDBusServiceWatcher::serviceOwnerChanged, this, &Android::readRunnerState);
+  readRunnerState();
+}
+
+void Android::readRunnerState()
+{
+  QDBusConnection session = QDBusConnection::sessionBus();
+  if (!session.interface() || !session.interface()->isServiceRegistered(runnerService))
+    {
+      onRunnerStateChanged(QString());
+      return;
+    }
+  QDBusMessage get = QDBusMessage::createMethodCall(runnerService, runnerPath,
+                                                    QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                    QStringLiteral("Get"));
+  get << runnerService << QStringLiteral("State");
+  get.setAutoStartService(false);
+  QDBusPendingCallWatcher *watcher = new QDBusPendingCallWatcher(session.asyncCall(get), this);
+  connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+      QDBusPendingReply<QDBusVariant> reply = *w;
+      w->deleteLater();
+      onRunnerStateChanged(reply.isError() ? QString() : reply.value().variant().toString());
+    });
+}
+
+void Android::onRunnerStateChanged(const QString &state)
+{
+  if (state == m_runner_state)
+    return;
+  m_runner_state = state;
+  emit runnerStateChanged();
+}
+
+void Android::stopAndroid()
+{
+  QDBusMessage stop = QDBusMessage::createMethodCall(runnerService, runnerPath, runnerService,
+                                                     QStringLiteral("Stop"));
+  stop.setAutoStartService(false);
+  QDBusConnection::sessionBus().asyncCall(stop);
+}
+
+void Android::openAndroidSettings()
+{
+  QDBusMessage launch = QDBusMessage::createMethodCall(runnerService, runnerPath, runnerService,
+                                                       QStringLiteral("Launch"));
+  launch << QStringLiteral("com.android.settings");
+  QDBusConnection::sessionBus().asyncCall(launch, idTimeout);
 }
 
 void Android::refresh()
