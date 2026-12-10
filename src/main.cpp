@@ -45,6 +45,7 @@
 #include <QScreen>
 #include <QStandardPaths>
 #include <QDir>
+#include <QTimer>
 #include <sailfishapp.h>
 
 #include <iostream>
@@ -135,7 +136,19 @@ int main(int argc, char *argv[])
     QObject::connect(compositor, SIGNAL(windowAdded(QVariant)), firstPage, SLOT(windowAdded(QVariant)));
     QObject::connect(compositor, SIGNAL(windowResized(QVariant)), firstPage, SLOT(windowResized(QVariant)));
 
-    runner->start();
+    if (prestart)
+      {
+        // Started through D-Bus activation, the call that started the
+        // instance comes next and decides: activateWindow, Show and Launch
+        // start Android; Update and Stop do not. Started at login (the user
+        // unit enabled), no call comes: start Android after a second.
+        QTimer::singleShot(1000, service, [service, runner]() {
+            if (!service->called())
+              runner->start();
+          });
+      }
+    else
+      runner->start();
 
     if (prestart)
       {

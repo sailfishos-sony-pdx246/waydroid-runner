@@ -38,14 +38,17 @@
 #ifndef ANDROIDSTATE_H
 #define ANDROIDSTATE_H
 
+#include <QFile>
 #include <QFileInfo>
+#include <QMap>
 #include <QString>
+#include <QTextStream>
 
 // Where Waydroid keeps Android (tools/config/__init__.py: its work
-// directory, a link to /home/waydroid in this packaging) and whether Android
-// is set up there: Waydroid's own test, is_initialized in
-// tools/actions/initializer.py. Shared by the app (Setup) and the settings
-// page's plugin (Android).
+// directory, a link to /home/waydroid in this packaging), whether Android
+// is set up there (Waydroid's own test, is_initialized in
+// tools/actions/initializer.py), and Waydroid's configuration files. Shared
+// by the app (Setup) and the settings page's plugin (Android).
 namespace AndroidState {
 
 inline QString workDir()
@@ -57,6 +60,77 @@ inline bool isSetUp()
 {
   return QFileInfo(workDir() + QStringLiteral("/waydroid.cfg")).isFile() &&
       QFileInfo(workDir() + QStringLiteral("/rootfs")).isDir();
+}
+
+// One section of a file as Waydroid reads it (Python's configparser): "key =
+// value" or "key: value", keys in lower case, values stripped
+inline QMap<QString, QString> readSection(const QString &file, const QString &section)
+{
+  QMap<QString, QString> values;
+  QFile f(file);
+  if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+    return values;
+
+  const QString header = QLatin1Char('[') + section + QLatin1Char(']');
+  QTextStream in(&f);
+  bool inSection = false;
+  while (!in.atEnd())
+    {
+      QString line = in.readLine().trimmed();
+      if (line.isEmpty() || line.startsWith('#') || line.startsWith(';'))
+        continue;
+      if (line.startsWith('['))
+        {
+          inSection = (line == header);
+          continue;
+        }
+      if (!inSection)
+        continue;
+      int eq = line.indexOf('='), colon = line.indexOf(':');
+      int d = eq < 0 ? colon : (colon < 0 ? eq : qMin(eq, colon));
+      if (d <= 0)
+        continue;
+      values.insert(line.left(d).trimmed().toLower(), line.mid(d + 1).trimmed());
+    }
+  return values;
+}
+
+// The channels Waydroid downloads Android from by default: the section
+// [channels] of /usr/share/waydroid-extra/channels.cfg, Waydroid's defaults
+// for what is missing (tools/config/__init__.py). Waydroid's setup over
+// D-Bus asks for no authorization if its channels equal these.
+inline QMap<QString, QString> readChannels()
+{
+  QMap<QString, QString> c;
+  c[QStringLiteral("system_channel")] = QStringLiteral("https://ota.waydro.id/system");
+  c[QStringLiteral("vendor_channel")] = QStringLiteral("https://ota.waydro.id/vendor");
+  c[QStringLiteral("rom_type")] = QStringLiteral("lineage");
+  c[QStringLiteral("system_type")] = QStringLiteral("VANILLA");
+
+  const QMap<QString, QString> file =
+      readSection(QStringLiteral("/usr/share/waydroid-extra/channels.cfg"), QStringLiteral("channels"));
+  for (auto i = file.constBegin(); i != file.constEnd(); ++i)
+    if (c.contains(i.key()))
+      c[i.key()] = i.value();
+  return c;
+}
+
+// What Waydroid's setup chose, the section [waydroid] of waydroid.cfg: arch,
+// the images' channel files (system_ota, vendor_ota; "None" for pre-installed
+// images) and the installed images' build times (system_datetime,
+// vendor_datetime), ...
+inline QMap<QString, QString> readConfig()
+{
+  return readSection(workDir() + QStringLiteral("/waydroid.cfg"), QStringLiteral("waydroid"));
+}
+
+// The system image with Google apps (Waydroid's system type GAPPS). The setup
+// writes the system image's channel file to waydroid.cfg ("system_ota =
+// <channel>/lineage/waydroid_arm64/GAPPS.json"), and its upgrades keep
+// following it.
+inline bool withGoogleApps(const QMap<QString, QString> &config)
+{
+  return config.value(QStringLiteral("system_ota")).endsWith(QLatin1String("/GAPPS.json"));
 }
 
 }

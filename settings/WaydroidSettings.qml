@@ -42,10 +42,12 @@ import com.jolla.settings 1.0
 import org.sailfishosopen.waydroidrunner 1.0
 
 // Settings > Apps > Waydroid. The running instance follows a change at once
-// (Service::closeActionKey). Android can be removed here (Android, the
-// package's QML plugin): Waydroid's packages are part of the image. With
-// Google apps, the page shows the ID for Google Play's registration. The
-// Android section also tells where Android's storage is (~/android_storage).
+// (Service::closeActionKey). Android can be updated and removed here
+// (Android, the package's QML plugin): Waydroid's packages are part of the
+// image. The page asks the download channel for an update whenever it
+// opens; the Waydroid app runs the update. With Google apps, the page shows
+// the ID for Google Play's registration. The Android section also tells
+// where Android's storage is (~/android_storage).
 ApplicationSettings {
     id: page
 
@@ -55,9 +57,22 @@ ApplicationSettings {
         return (bytes / 1e9).toLocaleString(Qt.locale(), 'f', 1)
     }
 
+    // "42 MB" or "1.3 GB"
+    function size(bytes) {
+        return bytes >= 1e9 ? qsTr("%1 GB").arg(gigabytes(bytes))
+                            : qsTr("%1 MB").arg(Math.max(1, Math.round(bytes / 1e6)))
+    }
+
+    // a build time in seconds since 1970
+    function buildDate(seconds) {
+        return Format.formatDate(new Date(seconds * 1000), Formatter.DateLong)
+    }
+
     onStatusChanged: {
         if (status === PageStatus.Activating) {
             android.refresh()
+            if (android.setUp)
+                android.checkForUpdate()
             if (android.setUp && android.googleApps)
                 android.readGoogleServicesId()
         }
@@ -172,6 +187,104 @@ ApplicationSettings {
         }
     }
 
+    // Updates: the download channel that Android was set up from may offer a
+    // newer build. Waydroid then downloads only what is newer, unpacks it
+    // over the old images and keeps Android's data.
+    SectionHeader {
+        visible: updates.visible
+        text: qsTr("Updates")
+    }
+
+    Column {
+        id: updates
+
+        width: parent.width
+        spacing: Theme.paddingLarge
+        visible: android.setUp && android.state !== Android.Removing
+                 && android.updateState !== Android.Unknown
+
+        readonly property bool available: android.updateState === Android.Available
+        readonly property bool enoughSpace: android.bytesFree < 0 || android.bytesFree >= android.updateBytesNeeded
+
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2*x
+            wrapMode: Text.Wrap
+            color: Theme.highlightColor
+            text: {
+                switch (android.updateState) {
+                case Android.Checking:
+                    return qsTr("Looking for an update of Android")
+                case Android.UpToDate:
+                    return android.installedBuild > 0
+                           ? qsTr("Android is up to date: its build of %1.").arg(page.buildDate(android.installedBuild))
+                           : qsTr("Android is up to date.")
+                case Android.Available:
+                    return android.updateBuild > 0
+                           ? qsTr("An update of Android is available: its build of %1, %2 to download.")
+                             .arg(page.buildDate(android.updateBuild)).arg(page.size(android.updateBytes))
+                           : qsTr("An update of Android is available: %1 to download.")
+                             .arg(page.size(android.updateBytes))
+                case Android.CheckFailed:
+                    return qsTr("Could not look for an update of Android.")
+                }
+                return ""
+            }
+        }
+
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2*x
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.secondaryHighlightColor
+            visible: updates.available
+            text: qsTr("Android's apps, their data and the files in android_storage stay. Android stops during the update and starts again afterwards.")
+        }
+
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2*x
+            wrapMode: Text.Wrap
+            color: Theme.errorColor
+            visible: updates.available && !updates.enoughSpace
+            text: qsTr("Only %1 GB are free; the update needs about %2 GB. Free some space first.")
+                  .arg(page.gigabytes(android.bytesFree)).arg(page.gigabytes(android.updateBytesNeeded))
+        }
+
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2*x
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSizeSmall
+            color: android.updateState === Android.CheckFailed ? Theme.secondaryHighlightColor : Theme.errorColor
+            visible: android.updateError.length > 0
+            text: android.updateError
+        }
+
+        BusyIndicator {
+            anchors.horizontalCenter: parent.horizontalCenter
+            size: BusyIndicatorSize.Medium
+            running: android.updateState === Android.Checking
+            visible: running
+        }
+
+        Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: updates.available
+            enabled: updates.enoughSpace
+            text: qsTr("Update Android")
+            onClicked: pageStack.push(updateDialog)
+        }
+
+        Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: android.updateState === Android.CheckFailed
+            text: qsTr("Look again")
+            onClicked: android.checkForUpdate()
+        }
+    }
+
     // Google Play lets an uncertified device sign in once its ID is
     // registered with Google
     SectionHeader {
@@ -243,6 +356,50 @@ ApplicationSettings {
             anchors.horizontalCenter: parent.horizontalCenter
             text: qsTr("Open the registration page")
             onClicked: Qt.openUrlExternally(page.registrationPage)
+        }
+    }
+
+    Component {
+        id: updateDialog
+
+        Dialog {
+            onAccepted: android.update()
+
+            Column {
+                width: parent.width
+                spacing: Theme.paddingLarge
+
+                DialogHeader {
+                    acceptText: qsTr("Update")
+                }
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2*x
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeExtraLarge
+                    color: Theme.highlightColor
+                    text: qsTr("Update Android?")
+                }
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2*x
+                    wrapMode: Text.Wrap
+                    color: Theme.highlightColor
+                    text: qsTr("The Waydroid app opens and stops Android, which closes Android's apps. It downloads %1, checks and unpacks it, and starts Android again. This takes a few minutes; use Wi-Fi if your mobile data is limited.")
+                          .arg(page.size(android.updateBytes))
+                }
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2*x
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.secondaryHighlightColor
+                    text: qsTr("Android's apps, their data and the files in android_storage stay.")
+                }
+            }
         }
     }
 

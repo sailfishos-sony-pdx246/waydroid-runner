@@ -47,6 +47,18 @@ CoverBackground {
     property bool sessionUp: runner.statusCode == Runner.StartingSession
                              || runner.statusCode == Runner.WaitingForUI
 
+    // Android is being updated (runner.statusCode Updating)
+    function updateText() {
+        if (setup.state == Setup.Running)
+            return setup.progress < 0 ? qsTr("Updating Android")
+                                      : qsTr("Updating Android, %1 %").arg(Math.round(100 * setup.progress))
+        if (setup.state == Setup.Failed)
+            return qsTr("Updating Android failed")
+        if (setup.state == Setup.Cancelled)
+            return qsTr("The update was cancelled")
+        return runner.status
+    }
+
     Image {
         id: icon
         anchors.horizontalCenter: parent.horizontalCenter
@@ -70,10 +82,12 @@ CoverBackground {
               ? qsTr("Android is running")
               : (runner.orphaned
                  ? qsTr("Android needs a restart")
-                 : (runner.statusCode == Runner.NotSetUp && setup.state == Setup.Running
-                    ? (setup.progress < 0 ? qsTr("Setting up Android")
-                                          : qsTr("Setting up Android, %1 %").arg(Math.round(100 * setup.progress)))
-                    : runner.status))
+                 : (runner.statusCode == Runner.Updating
+                    ? cover.updateText()
+                    : (runner.statusCode == Runner.NotSetUp && setup.state == Setup.Running
+                       ? (setup.progress < 0 ? qsTr("Setting up Android")
+                                             : qsTr("Setting up Android, %1 %").arg(Math.round(100 * setup.progress)))
+                       : runner.status)))
     }
 
     CoverActionList {

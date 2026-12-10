@@ -41,7 +41,9 @@ import org.sailfishosopen 1.0
 
 // The first start: Android is not set up yet. Setup (C++) runs Waydroid's
 // own setup, which downloads Android's images, checks and unpacks them; then
-// the runner starts Android.
+// the runner starts Android. The same view shows an update of Android
+// (setup.update, Service::Update): it starts at once, keeps the choice of
+// Google apps, and Settings > Apps > Waydroid has checked the free space.
 SilicaFlickable {
     id: view
 
@@ -49,7 +51,7 @@ SilicaFlickable {
     readonly property bool failed: setup.state == Setup.Failed
     readonly property bool cancelled: setup.state == Setup.Cancelled
     readonly property bool done: setup.state == Setup.Done
-    readonly property bool enoughSpace: setup.bytesFree < 0 || setup.bytesFree >= setup.bytesNeeded
+    readonly property bool enoughSpace: setup.update || setup.bytesFree < 0 || setup.bytesFree >= setup.bytesNeeded
 
     function gigabytes(bytes) {
         return (bytes / 1e9).toLocaleString(Qt.locale(), 'f', 1)
@@ -83,8 +85,10 @@ SilicaFlickable {
             width: parent.width - 2*x
             wrapMode: Text.Wrap
             color: Theme.highlightColor
-            text: qsTr("Waydroid runs Android and its apps on this phone. Android is set up once: about %1 GB is downloaded and unpacked, which needs about %2 GB of free space.")
-                  .arg(view.about(setup.bytesDownload)).arg(view.about(setup.bytesNeeded))
+            text: setup.update
+                  ? qsTr("Android is being updated: Waydroid downloads its new version, checks and unpacks it. Android's apps, their data and the files in android_storage stay.")
+                  : qsTr("Waydroid runs Android and its apps on this phone. Android is set up once: about %1 GB is downloaded and unpacked, which needs about %2 GB of free space.")
+                    .arg(view.about(setup.bytesDownload)).arg(view.about(setup.bytesNeeded))
         }
 
         Label {
@@ -101,7 +105,7 @@ SilicaFlickable {
         // Changing it later means removing Android (Settings > Apps > Waydroid).
         ComboBox {
             width: parent.width
-            visible: !view.running && !view.done
+            visible: !view.running && !view.done && !setup.update
             label: qsTr("Google apps")
             currentIndex: setup.googleApps ? 1 : 0
             description: setup.googleApps
@@ -177,20 +181,46 @@ SilicaFlickable {
             wrapMode: Text.Wrap
             color: Theme.highlightColor
             visible: view.cancelled
-            text: qsTr("The setup was cancelled.")
+            text: setup.update ? qsTr("The update was cancelled.") : qsTr("The setup was cancelled.")
+        }
+
+        // An update that did not finish: Android's old images may be broken
+        // once Waydroid has begun to unpack over them
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2*x
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.secondaryHighlightColor
+            visible: setup.update && (view.failed || view.cancelled)
+            text: setup.imagesUnchanged
+                  ? qsTr("Android has not changed: you can start it as it was, or try the update again.")
+                  : qsTr("Android was partly updated and needs the update to finish before it can start again.")
         }
 
         Button {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: !view.done
-            enabled: view.running || view.enoughSpace
+            enabled: view.running ? setup.canCancel : view.enoughSpace
             text: view.running ? qsTr("Cancel")
                                : (view.failed || view.cancelled ? qsTr("Try again") : qsTr("Set up Android"))
             onClicked: {
                 if (view.running)
                     setup.cancel()
+                else if (setup.update)
+                    setup.startUpdate()
                 else
                     setup.start()
+            }
+        }
+
+        Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: setup.update && (view.failed || view.cancelled) && setup.imagesUnchanged
+            text: qsTr("Start Android")
+            onClicked: {
+                runner.setUpdating(false)
+                runner.start()
             }
         }
     }

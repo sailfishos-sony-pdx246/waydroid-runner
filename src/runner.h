@@ -55,6 +55,7 @@ class Runner : public QObject
   Q_PROPERTY(QString status READ status NOTIFY statusChanged)
   Q_PROPERTY(Status statusCode READ statusCode NOTIFY statusChanged)
   Q_PROPERTY(bool orphaned READ orphaned NOTIFY statusChanged)
+  Q_PROPERTY(bool updating READ updating NOTIFY statusChanged)
 
 public:
   enum class Status
@@ -70,6 +71,8 @@ public:
     StoppingSession = 3,
     // Waydroid is not set up yet: the window offers the setup (Setup)
     NotSetUp = 4,
+    // Android is being updated (setUpdating): the window shows the update
+    Updating = 5,
   };
   Q_ENUM(Status);
 
@@ -80,6 +83,11 @@ public:
   // is stopped first: a restart.
   Q_INVOKABLE void start();
   Q_INVOKABLE void stopSession();
+
+  // While Android is updated (Service::Update), its images are replaced:
+  // start() does nothing. Without a session the status is Updating.
+  Q_INVOKABLE void setUpdating(bool updating);
+  bool updating() const { return m_updating; }
 
   // Open an Android app in the full UI. Before Android's UI is up, the
   // last requested app waits for it.
@@ -156,6 +164,7 @@ protected:
   // Stop(false) under way; start() once it is done
   bool        m_orphan_stop{false};
   bool        m_start_after_stop{false};
+  bool        m_updating{false};
 
 };
 

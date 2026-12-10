@@ -43,20 +43,34 @@
 
 class QDBusPendingCallWatcher;
 
-// Sets Android up the first time. Waydroid's root service (waydroid
-// container) runs its own setup, waydroid init, for any user through D-Bus:
-// id.waydro.Initializer on the system bus. It downloads the system and
-// vendor images from the channels named in the call, checks their SHA-256
-// and unpacks them. It asks for no authorization when the channels are those
-// of /usr/share/waydroid-extra/channels.cfg, so the call passes exactly
-// these. The system image comes without or with Google apps, Waydroid's
-// system types VANILLA and GAPPS: Init does not check the type, so the user
-// chooses (googleApps; channels.cfg's system_type is the default).
+// Sets Android up the first time, and updates it. Waydroid's root service
+// (waydroid container) runs its own setup, waydroid init, for any user
+// through D-Bus: id.waydro.Initializer on the system bus. It downloads the
+// system and vendor images from the channels named in the call, checks their
+// SHA-256 and unpacks them. It asks for no authorization when the channels
+// are those of /usr/share/waydroid-extra/channels.cfg, so the call passes
+// exactly these. The system image comes without or with Google apps,
+// Waydroid's system types VANILLA and GAPPS: Init does not check the type, so
+// the user chooses (googleApps; channels.cfg's system_type is the default).
+//
+// The update is the same setup again, with the system type Android has. With
+// the same channel files, Waydroid downloads only images newer than the
+// installed ones (images.get in tools/helpers/images.py), as waydroid upgrade
+// does, and unpacks them over the old ones. Android's data, in the user's
+// home, stays. Android must not run meanwhile (Service::Update).
 class Setup : public QObject
 {
   Q_OBJECT
 
   Q_PROPERTY(State state READ state NOTIFY stateChanged)
+  // an update of Android that is set up (startUpdate), not its first setup
+  Q_PROPERTY(bool update READ update NOTIFY updateChanged)
+  // Cancel stops Waydroid's setup; not while an update unpacks over the old
+  // images
+  Q_PROPERTY(bool canCancel READ canCancel NOTIFY progressChanged)
+  // nothing has been unpacked yet: after an update that did not finish,
+  // Android's images are the old ones and Android can start
+  Q_PROPERTY(bool imagesUnchanged READ imagesUnchanged NOTIFY progressChanged)
   Q_PROPERTY(QString error READ error NOTIFY stateChanged)
   Q_PROPERTY(QString errorDetail READ errorDetail NOTIFY stateChanged)
   Q_PROPERTY(QString step READ step NOTIFY progressChanged)
@@ -83,11 +97,17 @@ public:
   // Waydroid's own test (is_initialized in tools/actions/initializer.py)
   static bool initialized();
 
+  // Sets Android up
   Q_INVOKABLE void start();
+  // Updates Android that is set up
+  Q_INVOKABLE void startUpdate();
   Q_INVOKABLE void cancel();
   Q_INVOKABLE void updateSpace();
 
   State state() const { return m_state; }
+  bool update() const { return m_update; }
+  bool canCancel() const;
+  bool imagesUnchanged() const { return !m_unpacked; }
   QString error() const { return m_error; }
   QString errorDetail() const { return m_error_detail; }
   QString step() const { return m_step; }
@@ -105,10 +125,11 @@ public:
 
 signals:
   void stateChanged();
+  void updateChanged();
   void progressChanged();
   void spaceChanged();
   void googleAppsChanged();
-  // Android is set up: the session can start
+  // Android is set up or updated: the session can start
   void finished();
 
 private slots:
@@ -118,11 +139,18 @@ private slots:
   void onInitReply(QDBusPendingCallWatcher *watcher);
 
 private:
+  // Waydroid's setup through D-Bus, for start() and startUpdate()
+  void begin();
   void setState(State state, const QString &error = QString(), const QString &detail = QString());
   void setStep(const QString &step, double progress = -1, const QString &detail = QString());
   QString describe(const QString &failure) const;
 
   State   m_state{State::Idle};
+  bool    m_update{false};
+  // Waydroid unpacks an image (its "Extracting" line until the next download)
+  bool    m_unpacking{false};
+  // and has begun to since the setup started
+  bool    m_unpacked{false};
   QString m_error;
   QString m_error_detail;
   QString m_step;

@@ -50,8 +50,10 @@ Page {
     property bool appStarted: false
     property int  nwindows: 0
     property bool settingsInitDone: false
-    // Android is not set up yet: the setup instead of the session's status
+    // Android is not set up yet, or is being updated: the setup or the
+    // update instead of the session's status
     property bool setupShown: runner.statusCode == Runner.NotSetUp
+                              || runner.statusCode == Runner.Updating
     // The session ended with an error, or Android still runs without it
     property bool restartShown: runner.orphaned || runner.statusCode == Runner.ErrorCrashed
                                 || runner.statusCode == Runner.ErrorExited

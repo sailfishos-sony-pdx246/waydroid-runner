@@ -33,6 +33,29 @@ the choice as `system_type` in `Init`; the preselected one is the
 channel file to `waydroid.cfg` (`system_ota`), so its upgrades keep the
 choice. Changing it means removing Android and setting it up again.
 
+## Updating Android
+
+The settings page (below) asks the download channels whether they offer
+images newer than the installed ones, and offers *Update Android*. The
+runner then updates Android with Waydroid's setup once more: `Init` with
+the same channels and the system type that Android has. With the same
+channel files Waydroid downloads only images newer than the installed
+ones, as `waydroid upgrade` does, checks their SHA-256 and unpacks them
+over the old images. Android's data, in the user's home, stays: Android
+starts the new build on the old data, as after an update on a phone.
+
+The settings page calls `Update()` on the runner's D-Bus interface
+(`org.sailfishosopen.WaydroidRunner`, session bus). The runner stops
+Android first, also Android left without its session, and starts no
+session while the images are replaced: the launchers and notifications
+only bring its window up. The window shows the progress as during the
+setup. Cancelling is possible until Waydroid unpacks; after a failure
+before that, the window offers to start Android as it was. When the
+update is done, Android starts again. Started through D-Bus activation
+for the update, the runner does not start Android first: with
+`-prestart` it waits for the call that started it, and starts Android
+after a second only if no call came (the user unit enabled at login).
+
 ## Background mode
 
 This fork (github.com/sailfishos-sony-pdx246/waydroid-runner) keeps
@@ -92,6 +115,13 @@ plugin (`plugin/`, `org.sailfishosopen.waydroidrunner`) that reads
 Android's state without starting the app, whose D-Bus activation would
 start Android. Besides *Closing the window* it has:
 
+- *Updates*: each time the page opens, the plugin fetches the channel
+  files that the update would use (`channels.cfg`'s channels with the
+  system type and vendor file of `waydroid.cfg`) and finds the first
+  entry newer than the installed image, as Waydroid does. It shows the
+  build date, the download size and whether the free space suffices
+  (the download and 1 GB), and *Update Android* has the runner update
+  it (above).
 - *Remove Android*: Waydroid's root service stops Android and deletes
   Android's images, the container's files, this user's Android data and
   the launchers of Android's apps (`Remove()` on Waydroid's
@@ -160,7 +190,8 @@ D-Bus interface on the session bus: service and interface
 | `Show()` | Show the window; start Android if it does not run (the setup if Android is not set up yet), but not while it runs without its session |
 | `Hide()` | Close the window, as the user would; Android keeps running unless the setting is `stop` |
 | `Stop()` | Stop the Android session, or Android left without it |
-| `State` (s) | `setup` (Android is not set up yet), `stopped`, `starting`, `running`, `stopping` or `error`; signal `StateChanged(s)` |
+| `Update()` | Update Android: stop it, run the update in the window and start Android again (the settings page's *Update Android*); without Android set up, `Show()` |
+| `State` (s) | `setup` (Android is not set up yet), `updating` (Android is being updated), `stopped`, `starting`, `running`, `stopping` or `error`; signal `StateChanged(s)` |
 | `Open` (b) | Whether the window is open, on screen or in the app switcher; signal `OpenChanged(b)` |
 
 For example:

@@ -157,6 +157,13 @@ void Runner::start()
       return;
     }
 
+  // Its images are being replaced: the update starts Android when it is done
+  if (m_updating)
+    {
+      setUpdating(true);
+      return;
+    }
+
   // Android left without its session is being stopped: start afterwards
   if (m_orphan_stop)
     {
@@ -207,6 +214,27 @@ void Runner::stopSession()
   m_status = tr("Stopping Android session");
   m_status_code = Status::StoppingSession;
   emit statusChanged();
+}
+
+void Runner::setUpdating(bool updating)
+{
+  m_updating = updating;
+  // A session that still runs or stops keeps its status until it ends
+  if (updating && !sessionActive() && !m_orphaned && !m_orphan_stop)
+    {
+      if (m_status_code != Status::Updating)
+        {
+          m_status = tr("Updating Android");
+          m_status_code = Status::Updating;
+          emit statusChanged();
+        }
+    }
+  else if (!updating && m_status_code == Status::Updating)
+    {
+      m_status = tr("Android session finished");
+      m_status_code = Status::Idle;
+      emit statusChanged();
+    }
 }
 
 void Runner::launchApp(const QString &package)

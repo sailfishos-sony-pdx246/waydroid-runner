@@ -47,9 +47,16 @@
 #include <QDBusPendingReply>
 #include <QDebug>
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
-#include <QTextStream>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QStorageInfo>
+#include <QTimer>
+#include <QUrl>
 
 namespace {
 
@@ -69,31 +76,20 @@ const QString runnerPath = QStringLiteral("/org/sailfishosopen/WaydroidRunner");
 // Waydroid replies when all is removed; many apps' data take a while
 const int removeTimeout = 10 * 60 * 1000;
 
+// a channel file that does not come gives up after
+const int channelTimeout = 30 * 1000;
+
+// Free space an update needs beyond its download: Waydroid unpacks the new
+// system image over the old one while the zip is still there, and the new
+// one may be larger
+const qint64 updateMargin = 1000LL * 1000 * 1000;
+
 qint64 filesSize(const QString &dir)
 {
   qint64 size = 0;
   for (const QFileInfo &f: QDir(dir).entryInfoList(QDir::Files | QDir::Hidden | QDir::NoSymLinks))
     size += f.size();
   return size;
-}
-
-// Waydroid's setup writes the system image's channel file to waydroid.cfg
-// ("system_ota = <channel>/lineage/waydroid_arm64/GAPPS.json"), and its
-// upgrades keep following it
-bool withGoogleApps()
-{
-  QFile f(AndroidState::workDir() + QStringLiteral("/waydroid.cfg"));
-  if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-    return false;
-  QTextStream in(&f);
-  while (!in.atEnd())
-    {
-      QString line = in.readLine().trimmed();
-      int eq = line.indexOf('=');
-      if (eq > 0 && line.left(eq).trimmed() == QLatin1String("system_ota"))
-        return line.mid(eq + 1).trimmed().endsWith(QLatin1String("/GAPPS.json"));
-    }
-  return false;
 }
 
 }
@@ -107,7 +103,7 @@ Android::Android(QObject *parent):
 void Android::refresh()
 {
   bool set_up = AndroidState::isSetUp();
-  bool google_apps = set_up && withGoogleApps();
+  bool google_apps = set_up && AndroidState::withGoogleApps(AndroidState::readConfig());
   qint64 used = filesSize(AndroidState::workDir() + QStringLiteral("/images")) +
       filesSize(AndroidState::workDir() + QStringLiteral("/cache_http"));
   if (set_up != m_set_up || google_apps != m_google_apps || used != m_bytes_used)
@@ -214,6 +210,173 @@ void Android::onRemoveReply(QDBusPendingCallWatcher *watcher)
     setState(State::Failed, tr("This version of Waydroid cannot remove Android."), e.message());
   else
     setState(State::Failed, tr("Android could not be removed."), e.message());
+}
+
+void Android::checkForUpdate()
+{
+  if (m_update_state == UpdateState::Checking)
+    return;
+  refresh();
+
+  const QMap<QString, QString> config = AndroidState::readConfig();
+  const QMap<QString, QString> channels = AndroidState::readChannels();
+  const QString arch = config.value(QStringLiteral("arch"));
+  const QString systemOta = config.value(QStringLiteral("system_ota"));
+  const QString vendorOta = config.value(QStringLiteral("vendor_ota"));
+  m_installed_build = config.value(QStringLiteral("system_datetime")).toLongLong();
+  m_update_error.clear();
+
+  // Not set up, or from pre-installed images (channel files "None"): there
+  // is nothing to download
+  if (!m_set_up || arch.isEmpty() || !systemOta.endsWith(QLatin1String(".json")) ||
+      !vendorOta.endsWith(QLatin1String(".json")))
+    {
+      setUpdateState(UpdateState::Unknown);
+      return;
+    }
+
+  // The channel files that the update's setup will use (setup_config in
+  // Waydroid's tools/actions/initializer.py): channels.cfg's channels with
+  // Android's system type, and the vendor file of Android's setup (the setup
+  // would try one named after ro.product.device first; the port's channel
+  // has none). A channel file that is not the installed one starts from
+  // datetime 0: everything on it is new.
+  const QString type = AndroidState::withGoogleApps(config) ? QStringLiteral("GAPPS") : QStringLiteral("VANILLA");
+  const QString systemUrl = channels.value(QStringLiteral("system_channel")) + QLatin1Char('/') +
+      channels.value(QStringLiteral("rom_type")) + QStringLiteral("/waydroid_") + arch + QLatin1Char('/') +
+      type + QStringLiteral(".json");
+  const QString vendorUrl = channels.value(QStringLiteral("vendor_channel")) + QStringLiteral("/waydroid_") +
+      arch + QLatin1Char('/') + vendorOta.section(QLatin1Char('/'), -1);
+  m_system_installed = systemUrl == systemOta ? config.value(QStringLiteral("system_datetime")).toLongLong() : 0;
+  m_vendor_installed = vendorUrl == vendorOta ? config.value(QStringLiteral("vendor_datetime")).toLongLong() : 0;
+
+  m_system = Entry();
+  m_vendor = Entry();
+  m_pending = 2;
+  setUpdateState(UpdateState::Checking);
+  fetchChannel(systemUrl, true);
+  fetchChannel(vendorUrl, false);
+}
+
+void Android::fetchChannel(const QString &url, bool system)
+{
+  if (!m_network)
+    m_network = new QNetworkAccessManager(this);
+
+  QNetworkRequest request{QUrl(url)};
+  request.setAttribute(QNetworkRequest::FollowRedirectsAttribute, true);
+  QNetworkReply *reply = m_network->get(request);
+  QTimer::singleShot(channelTimeout, reply, &QNetworkReply::abort);
+  connect(reply, &QNetworkReply::finished, this, [this, reply, system]() { onChannelReply(reply, system); });
+}
+
+void Android::onChannelReply(QNetworkReply *reply, bool system)
+{
+  reply->deleteLater();
+
+  const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+  if (reply->error() != QNetworkReply::NoError || status != 200)
+    {
+      qWarning() << "Checking for an update of Android failed:" << reply->url().toString() << status
+                 << reply->errorString();
+      if (m_update_error.isEmpty())
+        m_update_error = status > 0
+            ? tr("The download channel answered with an error (HTTP %1).").arg(status)
+            : tr("No connection to the download channel. Check the network connection.");
+    }
+  else
+    {
+      // Waydroid downloads the first entry newer than the installed image
+      // (images.get in tools/helpers/images.py)
+      const QJsonArray entries = QJsonDocument::fromJson(reply->readAll()).object()
+          .value(QStringLiteral("response")).toArray();
+      if (entries.isEmpty() && m_update_error.isEmpty())
+        m_update_error = tr("The download channel lists no Android images.");
+
+      Entry found;
+      const qint64 installed = system ? m_system_installed : m_vendor_installed;
+      for (const QJsonValue &v: entries)
+        {
+          const QJsonObject e = v.toObject();
+          const qint64 datetime = static_cast<qint64>(e.value(QStringLiteral("datetime")).toDouble());
+          if (datetime > installed)
+            {
+              found.datetime = datetime;
+              found.size = static_cast<qint64>(e.value(QStringLiteral("size")).toDouble());
+              break;
+            }
+        }
+      (system ? m_system : m_vendor) = found;
+    }
+
+  if (--m_pending > 0)
+    return;
+
+  if (!m_update_error.isEmpty())
+    {
+      setUpdateState(UpdateState::CheckFailed);
+      return;
+    }
+
+  m_update_build = m_system.datetime;
+  m_update_bytes = m_system.size + m_vendor.size;
+
+  // /var/lib/waydroid may be a link to another file system (/home)
+  m_bytes_free = -1;
+  QString dir = QFileInfo(AndroidState::workDir()).canonicalFilePath();
+  if (!dir.isEmpty())
+    {
+      QStorageInfo storage(dir);
+      if (storage.isValid())
+        m_bytes_free = storage.bytesAvailable();
+    }
+
+  setUpdateState(m_system.datetime > 0 || m_vendor.datetime > 0 ? UpdateState::Available : UpdateState::UpToDate);
+}
+
+qint64 Android::updateBytesNeeded() const
+{
+  return m_update_bytes + updateMargin;
+}
+
+void Android::update()
+{
+  if (!m_update_error.isEmpty())
+    {
+      m_update_error.clear();
+      emit updateChanged();
+    }
+
+  // D-Bus activation starts the Waydroid app if it does not run; started for
+  // this, it does not start Android first
+  QDBusMessage call = QDBusMessage::createMethodCall(runnerService, runnerPath, runnerService,
+                                                     QStringLiteral("Update"));
+  QDBusPendingCallWatcher *watcher =
+      new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, idTimeout), this);
+  connect(watcher, &QDBusPendingCallWatcher::finished, this, &Android::onUpdateReply);
+}
+
+void Android::onUpdateReply(QDBusPendingCallWatcher *watcher)
+{
+  QDBusPendingReply<> reply = *watcher;
+  watcher->deleteLater();
+  if (!reply.isError())
+    return;
+
+  QDBusError e = reply.error();
+  qWarning() << "The Waydroid app did not update Android:" << e.name() << e.message();
+  // UnknownMethod: the instance still runs the app's version from before its
+  // package was updated
+  m_update_error = e.type() == QDBusError::UnknownMethod
+      ? tr("The running Waydroid app is an older version. Stop Android, close the app, then try again.")
+      : tr("The Waydroid app did not start.");
+  emit updateChanged();
+}
+
+void Android::setUpdateState(UpdateState state)
+{
+  m_update_state = state;
+  emit updateChanged();
 }
 
 void Android::setState(State state, const QString &error, const QString &detail)

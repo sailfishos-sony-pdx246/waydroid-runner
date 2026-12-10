@@ -1,11 +1,11 @@
 # QML plugin of Settings > Apps > Waydroid (settings/WaydroidSettings.qml):
-# whether Android is set up, and its removal. The spec builds and installs it
-# after the app.
+# whether Android is set up, its update and its removal. The spec builds and
+# installs it after the app.
 
 TEMPLATE = lib
 TARGET = waydroidrunnerplugin
 CONFIG += qt plugin hide_symbols
-QT = core qml dbus
+QT = core qml dbus network
 
 INCLUDEPATH += ../src
 

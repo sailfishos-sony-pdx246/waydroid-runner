@@ -70,6 +70,12 @@ class Setup;
 // Android. With the window closed, Android is restarted once by itself (it ran
 // in the background for its notifications); after a second crash within 5
 // minutes it is stopped.
+//
+// Update() updates Android (Settings > Apps > Waydroid, when its download
+// channel offers newer images): it stops Android, runs the update in the
+// window (Setup::startUpdate) and starts Android again when it is done.
+// Started through D-Bus activation for it, the instance does not start
+// Android first (main.cpp).
 class Service : public QObject
 {
   Q_OBJECT
@@ -89,6 +95,9 @@ public:
 
   QString state() const;
   bool open() const { return m_open; }
+  // a method was called through D-Bus (main.cpp: an instance started
+  // through D-Bus activation leaves the start of Android to that call)
+  bool called() const { return m_called; }
 
   // Ask the instance that owns the D-Bus name to show its window
   static bool activateInstance();
@@ -106,6 +115,8 @@ public slots:
   // setting is "stop"
   Q_SCRIPTABLE void Hide();
   Q_SCRIPTABLE void Stop();
+  // Stop Android, update it, start it again; the window shows the update
+  Q_SCRIPTABLE void Update();
 
 signals:
   Q_SCRIPTABLE void StateChanged(const QString &state);
@@ -113,6 +124,10 @@ signals:
 
 protected:
   bool eventFilter(QObject *object, QEvent *event) override;
+  // show the window, without starting Android
+  void showWindow();
+  // Android does not run: the update itself
+  void startUpdate();
   void onStatusChanged();
   void onSessionFinished();
   void onCloseActionChanged();
@@ -128,6 +143,7 @@ protected:
   MDConfItem *m_close_action;
   QString     m_state;
   bool        m_open{false};
+  bool        m_called{false};
   // since the last restart by itself (onSessionFinished)
   QElapsedTimer m_restarted;
 };

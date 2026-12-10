@@ -42,12 +42,21 @@
 #include <QString>
 
 class QDBusPendingCallWatcher;
+class QNetworkAccessManager;
+class QNetworkReply;
 
-// Settings > Apps > Waydroid: whether Android is set up, and its removal.
-// Waydroid's root service removes it (id.waydro.Initializer.Remove, a patch
-// of this port's Waydroid): it stops Android, deletes Android's images and
-// the container's files, and this user's Android data and the launchers of
-// Android's apps. The Waydroid app then offers Android's setup again.
+// Settings > Apps > Waydroid: whether Android is set up, its update, and its
+// removal.
+// Updates: checkForUpdate asks the download channels whether they offer
+// images newer than the installed ones, as the Waydroid app's update will
+// (Setup::startUpdate in the app: Waydroid's setup again with
+// channels.cfg's channels and Android's system type). update() has the
+// Waydroid app run it (org.sailfishosopen.WaydroidRunner.Update): the app
+// stops Android, shows the progress and starts Android again.
+// Waydroid's root service removes Android (id.waydro.Initializer.Remove, a
+// patch of this port's Waydroid): it stops Android, deletes Android's images
+// and the container's files, and this user's Android data and the launchers
+// of Android's apps. The Waydroid app then offers Android's setup again.
 // For Android with Google apps, the ID that Google Play's registration of
 // uncertified devices asks for: Waydroid's root service reads it from this
 // user's Android data (id.waydro.ContainerManager.GetGoogleServicesId,
@@ -57,6 +66,13 @@ class Android : public QObject
   Q_OBJECT
 
   Q_PROPERTY(bool setUp READ setUp NOTIFY filesChanged)
+  Q_PROPERTY(UpdateState updateState READ updateState NOTIFY updateChanged)
+  Q_PROPERTY(QString updateError READ updateError NOTIFY updateChanged)
+  Q_PROPERTY(qint64 installedBuild READ installedBuild NOTIFY updateChanged)
+  Q_PROPERTY(qint64 updateBuild READ updateBuild NOTIFY updateChanged)
+  Q_PROPERTY(qint64 updateBytes READ updateBytes NOTIFY updateChanged)
+  Q_PROPERTY(qint64 updateBytesNeeded READ updateBytesNeeded NOTIFY updateChanged)
+  Q_PROPERTY(qint64 bytesFree READ bytesFree NOTIFY updateChanged)
   Q_PROPERTY(bool googleApps READ googleApps NOTIFY filesChanged)
   Q_PROPERTY(qint64 bytesUsed READ bytesUsed NOTIFY filesChanged)
   Q_PROPERTY(State state READ state NOTIFY stateChanged)
@@ -76,6 +92,18 @@ public:
   };
   Q_ENUM(State)
 
+  enum class UpdateState
+  {
+    // not checked, or nothing to check: Android is not set up, or not from a
+    // download channel (pre-installed images)
+    Unknown = 0,
+    Checking = 1,
+    UpToDate = 2,
+    Available = 3,
+    CheckFailed = 4,
+  };
+  Q_ENUM(UpdateState)
+
   explicit Android(QObject *parent = nullptr);
 
   bool setUp() const { return m_set_up; }
@@ -92,20 +120,48 @@ public:
   bool readingGoogleServicesId() const { return m_reading_id; }
   QString googleServicesIdError() const { return m_id_error; }
 
+  UpdateState updateState() const { return m_update_state; }
+  // why the check failed, or the Waydroid app did not start the update
+  QString updateError() const { return m_update_error; }
+  // build times of the installed system image and of the newer one, in
+  // seconds since 1970; 0 if unknown, or if only the vendor image is newer
+  qint64 installedBuild() const { return m_installed_build; }
+  qint64 updateBuild() const { return m_update_build; }
+  // the update's download, and the free space it needs
+  qint64 updateBytes() const { return m_update_bytes; }
+  qint64 updateBytesNeeded() const;
+  // free space where Waydroid keeps the images; -1 if unknown
+  qint64 bytesFree() const { return m_bytes_free; }
+
   Q_INVOKABLE void refresh();
   Q_INVOKABLE void remove();
   Q_INVOKABLE void readGoogleServicesId();
+  Q_INVOKABLE void checkForUpdate();
+  Q_INVOKABLE void update();
 
 signals:
   void filesChanged();
   void stateChanged();
   void googleServicesIdChanged();
+  void updateChanged();
 
 private slots:
   void onRemoveReply(QDBusPendingCallWatcher *watcher);
   void onGoogleServicesIdReply(QDBusPendingCallWatcher *watcher);
+  void onUpdateReply(QDBusPendingCallWatcher *watcher);
 
 private:
+  // the entry of a channel file that Waydroid would download (the first one
+  // newer than the installed image), none if datetime is 0
+  struct Entry
+  {
+    qint64 datetime{0};
+    qint64 size{0};
+  };
+
+  void fetchChannel(const QString &url, bool system);
+  void onChannelReply(QNetworkReply *reply, bool system);
+  void setUpdateState(UpdateState state);
   void setState(State state, const QString &error = QString(), const QString &detail = QString());
 
   bool    m_set_up{false};
@@ -117,6 +173,21 @@ private:
   QString m_google_services_id;
   bool    m_reading_id{false};
   QString m_id_error;
+
+  QNetworkAccessManager *m_network{nullptr};
+  UpdateState m_update_state{UpdateState::Unknown};
+  QString m_update_error;
+  // replies still to come, and the installed images' build times as the
+  // update counts them
+  int     m_pending{0};
+  qint64  m_system_installed{0};
+  qint64  m_vendor_installed{0};
+  Entry   m_system;
+  Entry   m_vendor;
+  qint64  m_installed_build{0};
+  qint64  m_update_build{0};
+  qint64  m_update_bytes{0};
+  qint64  m_bytes_free{-1};
 };
 
 #endif // ANDROID_H

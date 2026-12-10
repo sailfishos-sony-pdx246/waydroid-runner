@@ -89,6 +89,8 @@ QString Service::state() const
       return QStringLiteral("stopping");
     case Runner::Status::NotSetUp:
       return QStringLiteral("setup");
+    case Runner::Status::Updating:
+      return QStringLiteral("updating");
     default:
       return QStringLiteral("error");
     }
@@ -110,6 +112,7 @@ bool Service::activateInstance()
 
 void Service::activateWindow(const QStringList &args)
 {
+  m_called = true;
   if (!args.isEmpty() && !args.first().isEmpty())
     Launch(args.first());
   else
@@ -118,18 +121,26 @@ void Service::activateWindow(const QStringList &args)
 
 void Service::Launch(const QString &package)
 {
+  m_called = true;
   m_runner->launchApp(package);
   Show();
 }
 
 void Service::Show()
 {
+  m_called = true;
   // Android has stopped or ended since the instance started: start it again.
   // Not if it still runs without its session (a crash): the window offers
-  // that restart, which closes Android's apps.
+  // that restart, which closes Android's apps. Not during an update either
+  // (Runner::start does nothing then).
   if (!m_runner->sessionActive() && !m_runner->orphaned())
     m_runner->start();
 
+  showWindow();
+}
+
+void Service::showWindow()
+{
   // Silica's ApplicationWindow shows the window full screen and raises it
   QQuickItem *window = m_view->rootObject();
   if (!window || !QMetaObject::invokeMethod(window, "activate"))
@@ -138,12 +149,48 @@ void Service::Show()
 
 void Service::Hide()
 {
+  m_called = true;
   m_view->close();
 }
 
 void Service::Stop()
 {
+  m_called = true;
   m_runner->stopSession();
+}
+
+void Service::Update()
+{
+  m_called = true;
+  // Not set up: nothing to update; the window offers the setup
+  if (!Setup::initialized())
+    {
+      Show();
+      return;
+    }
+
+  // Already under way (or failed, and the window offers it again): show it
+  if (!m_runner->updating())
+    {
+      std::cerr << "Updating Android\n";
+      // no start meanwhile, also not by the launcher or a notification
+      m_runner->setUpdating(true);
+      // Android stops first, also when it runs without its session; the
+      // update starts once the session has ended (onSessionFinished)
+      if (m_runner->sessionActive() || m_runner->orphaned() || m_runner->stoppingOrphaned())
+        m_runner->stopSession();
+      else
+        startUpdate();
+    }
+  showWindow();
+}
+
+void Service::startUpdate()
+{
+  if (m_setup->state() == Setup::State::Running)
+    return;
+  m_runner->setUpdating(true);
+  m_setup->startUpdate();
 }
 
 void Service::onStatusChanged()
@@ -190,6 +237,26 @@ bool Service::eventFilter(QObject *object, QEvent *event)
 
 void Service::onSessionFinished()
 {
+  // Android has stopped for an update (Update): update it now. A session
+  // that crashed on its way out left Android running: stop that first;
+  // if that is what failed (ErrorUnexpected), no update (no loop), and the
+  // window offers a restart as after any crash.
+  if (m_runner->updating())
+    {
+      if (!m_runner->orphaned())
+        {
+          startUpdate();
+          return;
+        }
+      if (m_runner->statusCode() != Runner::Status::ErrorUnexpected)
+        {
+          m_runner->stopSession();
+          return;
+        }
+      std::cerr << "Android could not be stopped: no update\n";
+      m_runner->setUpdating(false);
+    }
+
   // The window shows how the session ended, and offers a restart
   if (m_open)
     return;
@@ -230,8 +297,9 @@ void Service::onSetupStateChanged()
 
 void Service::onSetupFinished()
 {
-  // Android is set up. Closed during the setup: start Android when the window
-  // is opened again (Show) and quit until then.
+  // Android is set up or updated. Closed meanwhile: start Android when the
+  // window is opened again (Show) and quit until then.
+  m_runner->setUpdating(false);
   if (m_open)
     m_runner->start();
   else if (!m_runner->sessionActive())

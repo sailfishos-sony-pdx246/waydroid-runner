@@ -4,22 +4,42 @@
 <context>
     <name>CoverPage</name>
     <message>
-        <location filename="../qml/CoverPage.qml" line="70"/>
+        <location filename="../qml/CoverPage.qml" line="53"/>
+        <source>Updating Android</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/CoverPage.qml" line="54"/>
+        <source>Updating Android, %1 %</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/CoverPage.qml" line="56"/>
+        <source>Updating Android failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/CoverPage.qml" line="58"/>
+        <source>The update was cancelled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/CoverPage.qml" line="82"/>
         <source>Android is running</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/CoverPage.qml" line="72"/>
+        <location filename="../qml/CoverPage.qml" line="84"/>
         <source>Android needs a restart</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/CoverPage.qml" line="74"/>
+        <location filename="../qml/CoverPage.qml" line="88"/>
         <source>Setting up Android</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/CoverPage.qml" line="75"/>
+        <location filename="../qml/CoverPage.qml" line="89"/>
         <source>Setting up Android, %1 %</source>
         <translation type="unfinished"></translation>
     </message>
@@ -27,22 +47,22 @@
 <context>
     <name>MainPage</name>
     <message>
-        <location filename="../qml/MainPage.qml" line="129"/>
+        <location filename="../qml/MainPage.qml" line="131"/>
         <source>Restart Android</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/MainPage.qml" line="129"/>
+        <location filename="../qml/MainPage.qml" line="131"/>
         <source>Start Android</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/MainPage.qml" line="142"/>
+        <location filename="../qml/MainPage.qml" line="144"/>
         <source>Stop Waydroid Session</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/MainPage.qml" line="142"/>
+        <location filename="../qml/MainPage.qml" line="144"/>
         <source>Start Waydroid Session</source>
         <translation type="unfinished"></translation>
     </message>
@@ -65,75 +85,81 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="178"/>
+        <location filename="../src/runner.cpp" line="185"/>
         <source>Android runs in another Waydroid session. Stop that session to start Android here.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="187"/>
+        <location filename="../src/runner.cpp" line="194"/>
         <source>Starting Android session</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="207"/>
+        <location filename="../src/runner.cpp" line="214"/>
         <source>Stopping Android session</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="269"/>
+        <location filename="../src/runner.cpp" line="227"/>
+        <source>Updating Android</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/runner.cpp" line="297"/>
         <source>Unexpected Wayland display setting for running Android session. Stopping the execution.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="277"/>
+        <location filename="../src/runner.cpp" line="305"/>
         <source>Waiting for Android UI</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="329"/>
+        <location filename="../src/runner.cpp" line="357"/>
         <source>Android still runs, but its notifications, clipboard and app launchers do not work until it restarts.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="332"/>
+        <location filename="../src/runner.cpp" line="360"/>
         <source>Waydroid&apos;s session crashed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="333"/>
+        <location filename="../src/runner.cpp" line="361"/>
         <source>Android session crashed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="336"/>
+        <location filename="../src/runner.cpp" line="364"/>
         <source>Waydroid&apos;s session ended with the exit code %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="337"/>
+        <location filename="../src/runner.cpp" line="365"/>
         <source>Android session finished with the exit code %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="340"/>
+        <location filename="../src/runner.cpp" line="368"/>
         <source>Waydroid&apos;s session ended.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="343"/>
-        <location filename="../src/runner.cpp" line="346"/>
-        <location filename="../src/runner.cpp" line="446"/>
-        <location filename="../src/runner.cpp" line="466"/>
+        <location filename="../src/runner.cpp" line="234"/>
+        <location filename="../src/runner.cpp" line="371"/>
+        <location filename="../src/runner.cpp" line="374"/>
+        <location filename="../src/runner.cpp" line="474"/>
+        <location filename="../src/runner.cpp" line="494"/>
         <source>Android session finished</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="420"/>
+        <location filename="../src/runner.cpp" line="448"/>
         <source>Stopping Android</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/runner.cpp" line="449"/>
+        <location filename="../src/runner.cpp" line="477"/>
         <source>Android still runs without its session and could not be stopped.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -141,28 +167,33 @@
 <context>
     <name>Setup</name>
     <message>
-        <location filename="../src/setup.cpp" line="202"/>
+        <location filename="../src/setup.cpp" line="193"/>
         <source>Preparing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/setup.cpp" line="218"/>
+        <location filename="../src/setup.cpp" line="216"/>
         <source>Cancelling</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/setup.cpp" line="239"/>
+        <location filename="../src/setup.cpp" line="237"/>
         <source>Waydroid&apos;s service is not available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/setup.cpp" line="243"/>
+        <location filename="../src/setup.cpp" line="241"/>
         <source>Waydroid&apos;s service did not start.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/setup.cpp" line="245"/>
+        <location filename="../src/setup.cpp" line="243"/>
         <source>Waydroid refused the download channels.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/setup.cpp" line="245"/>
+        <source>Waydroid could not start the update.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -176,136 +207,171 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/setup.cpp" line="283"/>
+        <location filename="../src/setup.cpp" line="285"/>
         <source>Downloading Android, part 2 of 2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/setup.cpp" line="284"/>
+        <location filename="../src/setup.cpp" line="286"/>
         <source>Downloading Android, part 1 of 2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/setup.cpp" line="286"/>
+        <location filename="../src/setup.cpp" line="289"/>
         <source>Checking the download</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/setup.cpp" line="288"/>
+        <location filename="../src/setup.cpp" line="294"/>
         <source>Unpacking</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/setup.cpp" line="304"/>
+        <location filename="../src/setup.cpp" line="312"/>
         <source>Android is set up</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/setup.cpp" line="331"/>
-        <source>No connection to the download server. Check the network connection and try again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../src/setup.cpp" line="333"/>
-        <source>The download channel offers no Android with Google apps for this phone.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../src/setup.cpp" line="334"/>
-        <source>The download channel offers no Android for this phone.</source>
+        <location filename="../src/setup.cpp" line="312"/>
+        <source>Android is updated</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../src/setup.cpp" line="339"/>
-        <source>The download failed. Check the network connection and try again.</source>
+        <source>No connection to the download server. Check the network connection and try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../src/setup.cpp" line="341"/>
+        <source>The download channel offers no Android with Google apps for this phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/setup.cpp" line="342"/>
+        <source>The download channel offers no Android for this phone.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/setup.cpp" line="347"/>
+        <source>The download failed. Check the network connection and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/setup.cpp" line="349"/>
         <source>The download was damaged. Try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/setup.cpp" line="343"/>
+        <location filename="../src/setup.cpp" line="351"/>
         <source>There is not enough free space.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/setup.cpp" line="345"/>
+        <location filename="../src/setup.cpp" line="353"/>
         <source>The download channel lists no Android images.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/setup.cpp" line="346"/>
+        <location filename="../src/setup.cpp" line="354"/>
         <source>Setting up Android failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/setup.cpp" line="354"/>
+        <source>Updating Android failed.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
     <name>SetupView</name>
     <message>
-        <location filename="../qml/SetupView.qml" line="72"/>
+        <location filename="../qml/SetupView.qml" line="74"/>
         <source>Android apps</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SetupView.qml" line="86"/>
+        <location filename="../qml/SetupView.qml" line="89"/>
+        <source>Android is being updated: Waydroid downloads its new version, checks and unpacks it. Android&apos;s apps, their data and the files in android_storage stay.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SetupView.qml" line="90"/>
         <source>Waydroid runs Android and its apps on this phone. Android is set up once: about %1 GB is downloaded and unpacked, which needs about %2 GB of free space.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SetupView.qml" line="97"/>
+        <location filename="../qml/SetupView.qml" line="101"/>
         <source>This takes a few minutes; use Wi-Fi if your mobile data is limited.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SetupView.qml" line="105"/>
+        <location filename="../qml/SetupView.qml" line="109"/>
         <source>Google apps</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SetupView.qml" line="108"/>
+        <location filename="../qml/SetupView.qml" line="112"/>
         <source>With Google Play and Google&apos;s services. Google sees Waydroid as an uncertified device: before you sign in, register it once in Settings &gt; Apps &gt; Waydroid. Apps that check the device&apos;s integrity, like many banking apps, do not work.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SetupView.qml" line="109"/>
+        <location filename="../qml/SetupView.qml" line="113"/>
         <source>Without Google&apos;s services. Apps come from other app stores or as APK files.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SetupView.qml" line="113"/>
+        <location filename="../qml/SetupView.qml" line="117"/>
         <source>Without</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SetupView.qml" line="117"/>
+        <location filename="../qml/SetupView.qml" line="121"/>
         <source>With Google Play</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SetupView.qml" line="129"/>
+        <location filename="../qml/SetupView.qml" line="133"/>
         <source>Only %1 GB are free. Free some space first.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SetupView.qml" line="180"/>
+        <location filename="../qml/SetupView.qml" line="184"/>
         <source>The setup was cancelled.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SetupView.qml" line="187"/>
+        <location filename="../qml/SetupView.qml" line="184"/>
+        <source>The update was cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SetupView.qml" line="197"/>
+        <source>Android has not changed: you can start it as it was, or try the update again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SetupView.qml" line="198"/>
+        <source>Android was partly updated and needs the update to finish before it can start again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SetupView.qml" line="205"/>
         <source>Cancel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SetupView.qml" line="188"/>
+        <location filename="../qml/SetupView.qml" line="206"/>
         <source>Try again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../qml/SetupView.qml" line="188"/>
+        <location filename="../qml/SetupView.qml" line="206"/>
         <source>Set up Android</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../qml/SetupView.qml" line="220"/>
+        <source>Start Android</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

@@ -45,13 +45,11 @@
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
-#include <QFile>
 #include <QFileInfo>
 #include <QMap>
 #include <QRegularExpression>
 #include <QStorageInfo>
 #include <QStringList>
-#include <QTextStream>
 #include <QTimer>
 
 #include <iostream>
@@ -64,10 +62,8 @@ const QString service = QStringLiteral("id.waydro.Container");
 const QString path = QStringLiteral("/Initializer");
 const QString interface = QStringLiteral("id.waydro.Initializer");
 
-// Waydroid's work directory and the channels it downloads from by default
-// (tools/config/__init__.py)
+// Waydroid's work directory (tools/config/__init__.py)
 const QString work = AndroidState::workDir();
-const QString channelsConfig = QStringLiteral("/usr/share/waydroid-extra/channels.cfg");
 
 // The zips of the system and the vendor image (pdx246's channel: 912 MB, or
 // 1326 MB with Google apps, and 42 MB), and the free space their setup needs:
@@ -81,53 +77,13 @@ const qint64 neededGoogleApps = 4500LL * 1000 * 1000;
 const QString typePlain = QStringLiteral("VANILLA");
 const QString typeGoogleApps = QStringLiteral("GAPPS");
 
-// channels.cfg as Waydroid reads it (Python's configparser): section
-// [channels], "key = value" or "key: value", keys in lower case, values
-// stripped; Waydroid's defaults for what is missing. Init asks for no
-// authorization only if the channels equal these values.
-StringMap readChannels()
-{
-  StringMap c;
-  c[QStringLiteral("system_channel")] = QStringLiteral("https://ota.waydro.id/system");
-  c[QStringLiteral("vendor_channel")] = QStringLiteral("https://ota.waydro.id/vendor");
-  c[QStringLiteral("system_type")] = QStringLiteral("VANILLA");
-
-  QFile f(channelsConfig);
-  if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-    return c;
-
-  QTextStream in(&f);
-  bool section = false;
-  while (!in.atEnd())
-    {
-      QString line = in.readLine().trimmed();
-      if (line.isEmpty() || line.startsWith('#') || line.startsWith(';'))
-        continue;
-      if (line.startsWith('['))
-        {
-          section = (line == QLatin1String("[channels]"));
-          continue;
-        }
-      if (!section)
-        continue;
-      int eq = line.indexOf('='), colon = line.indexOf(':');
-      int d = eq < 0 ? colon : (colon < 0 ? eq : qMin(eq, colon));
-      if (d <= 0)
-        continue;
-      QString key = line.left(d).trimmed().toLower();
-      if (c.contains(key))
-        c[key] = line.mid(d + 1).trimmed();
-    }
-  return c;
-}
-
 }
 
 Setup::Setup(QObject *parent):
   QObject(parent)
 {
   qDBusRegisterMetaType<StringMap>();
-  m_google_apps = readChannels().value(QStringLiteral("system_type")) == typeGoogleApps;
+  m_google_apps = AndroidState::readChannels().value(QStringLiteral("system_type")) == typeGoogleApps;
   updateSpace();
 }
 
@@ -138,7 +94,8 @@ bool Setup::initialized()
 
 void Setup::setGoogleApps(bool googleApps)
 {
-  if (googleApps == m_google_apps || m_state == State::Running)
+  // an update keeps the system type
+  if (googleApps == m_google_apps || m_state == State::Running || m_update)
     return;
   m_google_apps = googleApps;
   emit googleAppsChanged();
@@ -177,6 +134,37 @@ void Setup::start()
   if (m_state == State::Running)
     return;
 
+  if (m_update)
+    {
+      m_update = false;
+      emit updateChanged();
+    }
+  begin();
+}
+
+void Setup::startUpdate()
+{
+  if (m_state == State::Running)
+    return;
+
+  if (!m_update)
+    {
+      m_update = true;
+      emit updateChanged();
+    }
+  // Android's system type: Init with the other one would replace Android's
+  // system by the other image (a new channel file, downloaded from scratch)
+  bool googleApps = AndroidState::withGoogleApps(AndroidState::readConfig());
+  if (googleApps != m_google_apps)
+    {
+      m_google_apps = googleApps;
+      emit googleAppsChanged();
+    }
+  begin();
+}
+
+void Setup::begin()
+{
   // Before the call: the progress begins at once
   QDBusConnection bus = QDBusConnection::systemBus();
   if (!m_signals_connected)
@@ -188,16 +176,19 @@ void Setup::start()
     std::cerr << "[Setup] Cannot follow Waydroid's setup signals: "
               << bus.lastError().message().toStdString() << std::endl;
 
-  StringMap channels = readChannels();
+  StringMap channels = AndroidState::readChannels();
   StringMap params;
   params[QStringLiteral("system_channel")] = channels.value(QStringLiteral("system_channel"));
   params[QStringLiteral("vendor_channel")] = channels.value(QStringLiteral("vendor_channel"));
   params[QStringLiteral("system_type")] = m_google_apps ? typeGoogleApps : typePlain;
-  std::cout << "[Setup] Init: " << params.value(QStringLiteral("system_channel")).toStdString() << " "
+  std::cout << "[Setup] Init" << (m_update ? " (update): " : ": ")
+            << params.value(QStringLiteral("system_channel")).toStdString() << " "
             << params.value(QStringLiteral("vendor_channel")).toStdString() << " "
             << params.value(QStringLiteral("system_type")).toStdString() << std::endl;
 
   m_cancel_requested = false;
+  m_unpacking = false;
+  m_unpacked = false;
   m_failure.clear();
   setStep(tr("Preparing"));
   setState(State::Running);
@@ -208,9 +199,16 @@ void Setup::start()
   connect(watcher, &QDBusPendingCallWatcher::finished, this, &Setup::onInitReply);
 }
 
+bool Setup::canCancel() const
+{
+  // Cancelling kills Waydroid's setup process: in the middle of unpacking,
+  // that would leave Android's old system or vendor image half overwritten
+  return m_state == State::Running && !m_cancel_requested && !(m_update && m_unpacking);
+}
+
 void Setup::cancel()
 {
-  if (m_state != State::Running || m_cancel_requested)
+  if (!canCancel())
     return;
 
   // Waydroid stops its setup process; Interrupted follows
@@ -243,6 +241,8 @@ void Setup::onInitReply(QDBusPendingCallWatcher *watcher)
     setState(State::Failed, tr("Waydroid's service did not start."), e.message());
   else if (e.message().contains(QLatin1String("Polkit")))
     setState(State::Failed, tr("Waydroid refused the download channels."), e.message());
+  else if (m_update)
+    setState(State::Failed, tr("Waydroid could not start the update."), e.message());
   else
     setState(State::Failed, tr("Waydroid could not start the setup."), e.message());
 }
@@ -280,12 +280,19 @@ void Setup::onProgress(const QString &message)
     return;
 
   if (text.startsWith(QLatin1String("Downloading ")))
-    setStep(text.contains(QLatin1String("vendor")) ? tr("Downloading Android, part 2 of 2")
-                                                   : tr("Downloading Android, part 1 of 2"), 0);
+    {
+      m_unpacking = false;
+      setStep(text.contains(QLatin1String("vendor")) ? tr("Downloading Android, part 2 of 2")
+                                                     : tr("Downloading Android, part 1 of 2"), 0);
+    }
   else if (text.startsWith(QLatin1String("Validating ")))
     setStep(tr("Checking the download"));
   else if (text.startsWith(QLatin1String("Extracting ")))
-    setStep(tr("Unpacking"));
+    {
+      m_unpacking = true;
+      m_unpacked = true;
+      setStep(tr("Unpacking"));
+    }
   else if (text.startsWith(QLatin1String("Exception during init")) || text.contains(QLatin1String("Traceback")))
     {
       // The last line names the error
@@ -299,9 +306,10 @@ void Setup::onFinished()
   if (m_state != State::Running)
     return;
 
-  std::cout << "[Setup] Android is set up" << std::endl;
+  std::cout << (m_update ? "[Setup] Android is updated" : "[Setup] Android is set up") << std::endl;
+  m_unpacking = false;
   updateSpace();
-  setStep(tr("Android is set up"), 1);
+  setStep(m_update ? tr("Android is updated") : tr("Android is set up"), 1);
   setState(State::Done);
   emit finished();
 }
@@ -343,7 +351,7 @@ QString Setup::describe(const QString &failure) const
     return tr("There is not enough free space.");
   if (failure.contains(QLatin1String("No images found")))
     return tr("The download channel lists no Android images.");
-  return tr("Setting up Android failed.");
+  return m_update ? tr("Updating Android failed.") : tr("Setting up Android failed.");
 }
 
 void Setup::setState(State state, const QString &error, const QString &detail)
