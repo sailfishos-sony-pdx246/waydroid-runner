@@ -244,6 +244,7 @@ D-Bus interface on the session bus: service and interface
 | `Update()` | Update Android: stop it, run the update in the window and start Android again (the settings page's *Update Android*); without Android set up, `Show()` |
 | `State` (s) | `setup` (Android is not set up yet), `updating` (Android is being updated), `stopped`, `starting`, `running`, `stopping` or `error`; signal `StateChanged(s)` |
 | `Open` (b) | Whether the window is open, on screen or in the app switcher; signal `OpenChanged(b)` |
+| `AppWindows` (b) | Whether the Android that runs or starts has a window per app (decided at its start) |
 
 For example:
 `gdbus call --session --dest org.sailfishosopen.WaydroidRunner --object-path /org/sailfishosopen/WaydroidRunner --method org.sailfishosopen.WaydroidRunner.Hide`
