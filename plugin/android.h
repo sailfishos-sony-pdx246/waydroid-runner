@@ -81,6 +81,16 @@ class Android : public QObject
   // "stopped", "setup", "updating" or "error" (its D-Bus State); empty while
   // the app does not run
   Q_PROPERTY(QString runnerState READ runnerState NOTIFY runnerStateChanged)
+  // Whether the Android that runs or starts has a window per app (the
+  // app's D-Bus AppWindows), while runnerState is "starting" or "running"
+  Q_PROPERTY(bool runnerAppWindows READ runnerAppWindows NOTIFY runnerAppWindowsChanged)
+  // A window for each Android app (src/appwindows.h): whether this phone
+  // has them, that is Android's display driver for them is installed and
+  // lipstick offers alien_manager; and if it has them, why they cannot be
+  // used now (empty if they can). The setting itself is the dconf key
+  // appWindowsKey, which the page reads and writes.
+  Q_PROPERTY(bool appWindowsSupported READ appWindowsSupported NOTIFY appWindowsChanged)
+  Q_PROPERTY(QString appWindowsUnavailable READ appWindowsUnavailable NOTIFY appWindowsChanged)
   Q_PROPERTY(QString error READ error NOTIFY stateChanged)
   Q_PROPERTY(QString errorDetail READ errorDetail NOTIFY stateChanged)
   Q_PROPERTY(QString googleServicesId READ googleServicesId NOTIFY googleServicesIdChanged)
@@ -138,6 +148,9 @@ public:
   // free space where Waydroid keeps the images; -1 if unknown
   qint64 bytesFree() const { return m_bytes_free; }
   QString runnerState() const { return m_runner_state; }
+  bool runnerAppWindows() const { return m_runner_app_windows; }
+  bool appWindowsSupported() const { return m_app_windows_supported; }
+  QString appWindowsUnavailable() const { return m_app_windows_unavailable; }
 
   Q_INVOKABLE void refresh();
   Q_INVOKABLE void remove();
@@ -153,6 +166,8 @@ public:
 
 signals:
   void runnerStateChanged();
+  void runnerAppWindowsChanged();
+  void appWindowsChanged();
   void filesChanged();
   void stateChanged();
   void googleServicesIdChanged();
@@ -161,6 +176,7 @@ signals:
 private slots:
   void onRunnerStateChanged(const QString &state);
   void readRunnerState();
+  void readRunnerAppWindows();
   void onRemoveReply(QDBusPendingCallWatcher *watcher);
   void onGoogleServicesIdReply(QDBusPendingCallWatcher *watcher);
   void onUpdateReply(QDBusPendingCallWatcher *watcher);
@@ -204,7 +220,10 @@ private:
   qint64  m_update_bytes{0};
   qint64  m_bytes_free{-1};
   QString m_runner_state;
+  bool    m_runner_app_windows{false};
   QDBusServiceWatcher *m_runner_watcher{nullptr};
+  bool    m_app_windows_supported{false};
+  QString m_app_windows_unavailable;
 };
 
 #endif // ANDROID_H

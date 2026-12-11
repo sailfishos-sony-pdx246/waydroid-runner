@@ -83,6 +83,10 @@ class Service : public QObject
 
   Q_PROPERTY(QString State READ state)
   Q_PROPERTY(bool Open READ open)
+  // Android runs (or starts) with a window per app: decided at its start,
+  // before State becomes "starting". The settings page compares it with
+  // the setting, which applies at the next start.
+  Q_PROPERTY(bool AppWindows READ appWindows)
 
 public:
   static const QString name;
@@ -95,6 +99,7 @@ public:
 
   QString state() const;
   bool open() const { return m_open; }
+  bool appWindows() const;
   // a method was called through D-Bus (main.cpp: an instance started
   // through D-Bus activation leaves the start of Android to that call)
   bool called() const { return m_called; }

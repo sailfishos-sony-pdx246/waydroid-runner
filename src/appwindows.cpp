@@ -40,6 +40,8 @@ QString iniValue(const QSettings &ini, const char *key)
 
 }
 
+const QString appWindowsKey = QStringLiteral("/apps/waydroid-runner/app_windows");
+
 bool compositorOffersAlienManager()
 {
   // A connection of its own: Qt's has bound what it needs already, and the
@@ -57,35 +59,45 @@ bool compositorOffersAlienManager()
   return found;
 }
 
-bool appWindowsAvailable()
+AppWindowsSupport appWindowsSupport()
 {
   const QSettings waydroid(waydroidConfig, QSettings::IniFormat);
   if (iniValue(waydroid, "properties/persist.waydroid.alien_windows") == QLatin1String("false"))
-    {
-      std::cerr << "Per-app windows: off (persist.waydroid.alien_windows in waydroid.cfg)\n";
-      return false;
-    }
+    return AppWindowsSupport::SwitchedOff;
 
   if (!QFileInfo::exists(overlayHwcomposer))
-    {
-      std::cerr << "Per-app windows: Android's display driver for them is not installed\n";
-      return false;
-    }
+    return AppWindowsSupport::NoDriver;
   const QSettings overlay(overlayConfig, QSettings::IniFormat);
   const QString system = iniValue(overlay, "images/system_datetime");
   const QString vendor = iniValue(overlay, "images/vendor_datetime");
   if (system.isEmpty() || vendor.isEmpty() ||
       system != iniValue(waydroid, "waydroid/system_datetime") ||
       vendor != iniValue(waydroid, "waydroid/vendor_datetime"))
-    {
-      std::cerr << "Per-app windows: Android's display driver for them was built for other Android images\n";
-      return false;
-    }
+    return AppWindowsSupport::OtherImages;
 
   if (!compositorOffersAlienManager())
+    return AppWindowsSupport::NoAlienManager;
+  return AppWindowsSupport::Available;
+}
+
+bool appWindowsAvailable()
+{
+  switch (appWindowsSupport())
     {
+    case AppWindowsSupport::Available:
+      return true;
+    case AppWindowsSupport::SwitchedOff:
+      std::cerr << "Per-app windows: off (persist.waydroid.alien_windows in waydroid.cfg)\n";
+      break;
+    case AppWindowsSupport::NoDriver:
+      std::cerr << "Per-app windows: Android's display driver for them is not installed\n";
+      break;
+    case AppWindowsSupport::OtherImages:
+      std::cerr << "Per-app windows: Android's display driver for them was built for other Android images\n";
+      break;
+    case AppWindowsSupport::NoAlienManager:
       std::cerr << "Per-app windows: the compositor offers no alien_manager\n";
-      return false;
+      break;
     }
-  return true;
+  return false;
 }

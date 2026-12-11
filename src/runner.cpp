@@ -51,6 +51,8 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <MDConfItem>
+
 #include <iostream>
 
 #include <unistd.h>
@@ -250,10 +252,17 @@ void Runner::start()
   m_android_ready = false;
 
   // Android's display (appwindows.h): lipstick's own with a window per app
-  // when Android's display driver can make them, else the runner's window.
-  // Per-app windows need no option: Waydroid's display driver makes them
-  // when lipstick offers alien_manager, with Android in its phone mode.
-  m_app_windows = !m_app_windows_failed && appWindowsAvailable();
+  // when the user's setting asks for them and Android's display driver can
+  // make them, else the runner's window. Waydroid's display driver makes
+  // them when lipstick offers alien_manager, with Android in its phone mode.
+  m_app_windows = false;
+  if (!m_app_windows_failed)
+    {
+      if (MDConfItem(appWindowsKey).value(true).toBool())
+        m_app_windows = appWindowsAvailable();
+      else
+        std::cerr << "Per-app windows: off (Settings > Apps > Waydroid)\n";
+    }
   setWaylandDisplay(m_app_windows ? m_host_socket : m_nested_socket);
   std::cerr << (m_app_windows ? "Per-app windows on " : "Android in the runner's window, on ")
             << m_wayland_socket.toStdString() << std::endl;

@@ -117,6 +117,15 @@ plugin (`plugin/`, `org.sailfishosopen.waydroidrunner`) that reads
 Android's state without starting the app, whose D-Bus activation would
 start Android. Besides *Closing the window* it has:
 
+- *A window for each app* (see *A window per app*), where Android's
+  display driver for them is installed and Lipstick offers
+  `alien_manager`. A change applies at Android's next start; while
+  Android runs the other way, the page says so. The switch is disabled,
+  with the reason, while the switch for all users is off or the driver
+  was made for other Android images (an update of Android or of the
+  driver brings them together again). The plugin runs the runner's own
+  check (`src/appwindows.cpp`) and reads the running Android's mode from
+  the runner's D-Bus property `AppWindows`.
 - *Android settings*: Android's Settings app, for Android apps'
   permissions, notifications and storage and for uninstalling them
   (`Launch()` with `com.android.settings`).
@@ -186,8 +195,12 @@ which the port's Waydroid writes into Android apps' launchers.
 
 The runner decides at each start of Android. All of these must hold:
 
-- The switch is on: `persist.waydroid.alien_windows` under `[properties]`
-  in `/var/lib/waydroid/waydroid.cfg` is not `false`.
+- The setting *A window for each app* in Settings > Apps > Waydroid is on
+  (the default): the dconf key `/apps/waydroid-runner/app_windows` is not
+  `false`. Off, all of Android runs in the runner's window, with Android's
+  home screen.
+- The switch for all users is on: `persist.waydroid.alien_windows` under
+  `[properties]` in `/var/lib/waydroid/waydroid.cfg` is not `false`.
 - The display driver is there for the installed Android images: the
   distribution's overlay of Android parts in
   `/usr/share/waydroid-extra/overlay`, which the port's Waydroid mounts

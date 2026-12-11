@@ -41,8 +41,10 @@ import Nemo.Configuration 1.0
 import com.jolla.settings 1.0
 import org.sailfishosopen.waydroidrunner 1.0
 
-// Settings > Apps > Waydroid. The running instance follows a change at once
-// (Service::closeActionKey). Android can be updated and removed here
+// Settings > Apps > Waydroid. The running instance follows a change of
+// "Closing the window" at once (Service::closeActionKey); "A window for each
+// app" applies at Android's next start (src/appwindows.h). Android can be
+// updated and removed here
 // (Android, the package's QML plugin): Waydroid's packages are part of the
 // image. The page asks the download channel for an update whenever it
 // opens; the Waydroid app runs the update. With Google apps, the page shows
@@ -80,6 +82,38 @@ ApplicationSettings {
 
     Android {
         id: android
+    }
+
+    ConfigurationValue {
+        id: appWindows
+        key: "/apps/waydroid-runner/app_windows"
+        defaultValue: true
+    }
+
+    // A window for each Android app, or all of Android in the Waydroid
+    // window. Not shown where this phone has no display driver for them or
+    // lipstick does not offer them; disabled while they cannot be used.
+    TextSwitch {
+        readonly property bool usable: android.appWindowsUnavailable.length === 0
+        readonly property bool androidRuns: android.runnerState === "running"
+                                            || android.runnerState === "starting"
+
+        visible: android.setUp && android.appWindowsSupported && android.state !== Android.Removing
+        enabled: usable
+        automaticCheck: false
+        checked: usable && appWindows.value
+        text: qsTr("A window for each app")
+        description: {
+            if (!usable)
+                return android.appWindowsUnavailable
+            var text = checked
+                    ? qsTr("Every Android app opens in a window of its own, with its own cover in the app switcher.")
+                    : qsTr("All of Android runs in the Waydroid window, with Android's home screen.")
+            if (androidRuns && android.runnerAppWindows !== checked)
+                text += " " + qsTr("This applies when Android starts again.")
+            return text
+        }
+        onClicked: appWindows.value = !appWindows.value
     }
 
     ConfigurationValue {

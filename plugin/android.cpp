@@ -37,6 +37,7 @@
 
 #include "android.h"
 #include "androidstate.h"
+#include "appwindows.h"
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -134,10 +135,34 @@ void Android::readRunnerState()
 
 void Android::onRunnerStateChanged(const QString &state)
 {
+  // decided at each start of Android, before "starting"
+  if (state == QLatin1String("starting") || state == QLatin1String("running"))
+    readRunnerAppWindows();
   if (state == m_runner_state)
     return;
   m_runner_state = state;
   emit runnerStateChanged();
+}
+
+void Android::readRunnerAppWindows()
+{
+  QDBusMessage get = QDBusMessage::createMethodCall(runnerService, runnerPath,
+                                                    QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                    QStringLiteral("Get"));
+  get << runnerService << QStringLiteral("AppWindows");
+  get.setAutoStartService(false);
+  QDBusPendingCallWatcher *watcher =
+      new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(get), this);
+  connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+      QDBusPendingReply<QDBusVariant> reply = *w;
+      w->deleteLater();
+      // an app without the property runs Android in its window
+      const bool appWindows = !reply.isError() && reply.value().variant().toBool();
+      if (appWindows == m_runner_app_windows)
+        return;
+      m_runner_app_windows = appWindows;
+      emit runnerAppWindowsChanged();
+    });
 }
 
 void Android::stopAndroid()
@@ -168,6 +193,25 @@ void Android::refresh()
       m_google_apps = google_apps;
       m_bytes_used = used;
       emit filesChanged();
+    }
+
+  // A window for each app: not offered without the display driver for them
+  // or without alien_manager. The driver and the images can differ for a
+  // while: the images come with an update of Android, the driver with the
+  // system's packages.
+  const AppWindowsSupport support = appWindowsSupport();
+  const bool supported = support != AppWindowsSupport::NoDriver &&
+      support != AppWindowsSupport::NoAlienManager;
+  QString unavailable;
+  if (support == AppWindowsSupport::SwitchedOff)
+    unavailable = tr("Switched off for all users of this phone in Waydroid's configuration (persist.waydroid.alien_windows in /var/lib/waydroid/waydroid.cfg). Android runs in the Waydroid window.");
+  else if (support == AppWindowsSupport::OtherImages)
+    unavailable = tr("Not available with the installed build of Android: the display driver for app windows was made for another build. Android runs in the Waydroid window until the two match again after an update.");
+  if (supported != m_app_windows_supported || unavailable != m_app_windows_unavailable)
+    {
+      m_app_windows_supported = supported;
+      m_app_windows_unavailable = unavailable;
+      emit appWindowsChanged();
     }
 }
 

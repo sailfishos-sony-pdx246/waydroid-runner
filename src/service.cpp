@@ -104,6 +104,11 @@ QString Service::state() const
     }
 }
 
+bool Service::appWindows() const
+{
+  return m_runner->appWindows();
+}
+
 bool Service::activateInstance()
 {
   QDBusMessage call = QDBusMessage::createMethodCall(name, path, name, QStringLiteral("activateWindow"));

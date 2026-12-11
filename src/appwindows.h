@@ -4,6 +4,8 @@
 #ifndef APPWINDOWS_H
 #define APPWINDOWS_H
 
+#include <QString>
+
 // Per-app windows: whether Android's apps can be windows of their own on
 // the session's compositor.
 //
@@ -14,21 +16,40 @@
 // its own entry and cover in the app switcher. Waydroid's hwcomposer uses
 // it when the compositor offers it. The runner then starts Android on
 // lipstick's display with a window per app, instead of in its own window
-// (a nested compositor) with all of Android in it.
+// (a nested compositor) with all of Android in it, when the user's setting
+// asks for it (appWindowsKey) and this system supports it.
+
+// dconf key of the user's setting, Settings > Apps > Waydroid's "A window
+// for each app": true (also when unset) or false
+extern const QString appWindowsKey;
+
 // (version 2 or later, as Waydroid's hwcomposer needs it)
 bool compositorOffersAlienManager();
 
-// Whether Android started now gets a window per app, when all of these hold:
-// - The switch is on: persist.waydroid.alien_windows in waydroid.cfg's
-//   [properties] is not "false". Waydroid passes it on to Android at its
-//   next upgrade ("waydroid upgrade --offline"), but the runner's window
-//   offers no alien_manager anyway.
-// - Android's display driver can make them: it comes with the
-//   distribution's overlay of Android parts, which Waydroid mounts only for
-//   the images it was built for (the build times in overlay.cfg are those
-//   of the installed images in waydroid.cfg).
-// - The compositor offers alien_manager.
-// It prints why not.
+// Whether this system can give Android's apps windows of their own, and if
+// not, why. The runner prints it, the settings page shows it.
+enum class AppWindowsSupport
+{
+  Available,
+  // The switch for all users is off: persist.waydroid.alien_windows in
+  // waydroid.cfg's [properties] is "false". Waydroid passes it on to
+  // Android at its next upgrade ("waydroid upgrade --offline"), but the
+  // runner's window offers no alien_manager anyway.
+  SwitchedOff,
+  // Android's display driver for them is not installed: it comes with the
+  // distribution's overlay of Android parts
+  NoDriver,
+  // The driver was built for other Android images: Waydroid mounts the
+  // overlay only for the images it was built for (the build times in
+  // overlay.cfg are those of the installed images in waydroid.cfg)
+  OtherImages,
+  // The compositor offers no alien_manager
+  NoAlienManager,
+};
+AppWindowsSupport appWindowsSupport();
+
+// Whether Android started now can get a window per app (the user's setting
+// aside): appWindowsSupport(), printing why not
 bool appWindowsAvailable();
 
 #endif // APPWINDOWS_H
