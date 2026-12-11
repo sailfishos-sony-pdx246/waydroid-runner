@@ -5,7 +5,7 @@ Name:       waydroid-runner
 %{!?qtc_make:%define qtc_make make}
 %{?qtc_builddir:%define _builddir %qtc_builddir}
 Summary:    Waydroid session wrapper
-Version:    0.13.2
+Version:    0.13.5
 Release:    1
 Group:      Qt/Qt
 License:    BSD-3
@@ -18,8 +18,10 @@ Requires:   sailfishsilica-qt5 >= 0.10.9
 # id.waydro.ContainerManager.ScanMedia (a scan of it when the window comes
 # to the front), and for a window per app the overlay of Android parts for
 # the installed images (1.6.3-15), launchers that the home screen matches
-# with the apps' windows and an Android that is never frozen (1.6.3-16)
-Requires:   waydroid >= 1.6.3-16
+# with the apps' windows and an Android that is never frozen (1.6.3-16),
+# id.waydro.ContainerManager.GetUserApps and UninstallApp (the installed apps
+# that the settings page offers to uninstall, 1.6.3-20)
+Requires:   waydroid >= 1.6.3-20
 # invoker and booster-generic start the background instance
 Requires:   mapplauncherd
 # Settings > Apps > Waydroid
