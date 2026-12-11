@@ -131,6 +131,19 @@ start Android. Besides *Closing the window* it has:
   (`Launch()` with `com.android.settings`).
 - *Stop Android*, while Android runs: the runner's `Stop()`. Android's
   apps close; opening one starts Android again.
+- *Installed apps*: the Android apps that the user installed, each with
+  *Uninstall* (after Sailfish OS's countdown, the runner's
+  `Uninstall()`). Sailfish OS's home screen cannot uninstall them: its
+  uninstall button hands an Android app to Jolla's installation
+  handler, which knows only App Support. Waydroid's root service lists
+  them: `GetUserApps()` (returns `as`) on `id.waydro.ContainerManager`,
+  a third patch of the port's Waydroid, gives the packages in Android's
+  `/data/app` without the updates of Android's own apps, which cannot
+  be uninstalled. Name and icon come from the apps' launchers. The
+  runner uninstalls one through `UninstallApp(s)` of the same patch:
+  Android's own `pm uninstall` in the container. `waydroid app remove`
+  fails for an app from a store: Waydroid's Android service first makes
+  itself the app's installer, which Android refuses.
 
 - *Updates*: each time the page opens, the plugin fetches the channel
   files that the update would use (`channels.cfg`'s channels with the

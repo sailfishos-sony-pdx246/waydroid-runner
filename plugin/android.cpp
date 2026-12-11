@@ -39,6 +39,7 @@
 #include "androidstate.h"
 #include "appwindows.h"
 
+#include <QCollator>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusError>
@@ -50,6 +51,7 @@
 #include <QDBusVariant>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -57,9 +59,13 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QStandardPaths>
 #include <QStorageInfo>
 #include <QTimer>
 #include <QUrl>
+#include <QVector>
+
+#include <algorithm>
 
 namespace {
 
@@ -82,10 +88,44 @@ const int removeTimeout = 10 * 60 * 1000;
 // a channel file that does not come gives up after
 const int channelTimeout = 30 * 1000;
 
+// The Waydroid app replies to an uninstall once Android has done it: after
+// Android's start if it did not run (up to a minute), and the removal of the
+// app's data (Waydroid's root service gives up after 2 minutes)
+const int uninstallTimeout = 4 * 60 * 1000;
+
+const QString runnerErrorPrefix = QStringLiteral("org.sailfishosopen.WaydroidRunner.Error.");
+
 // Free space an update needs beyond its download: Waydroid unpacks the new
 // system image over the old one while the zip is still there, and the new
 // one may be larger
 const qint64 updateMargin = 1000LL * 1000 * 1000;
+
+// The keys of a launcher's [Desktop Entry]. Not QSettings: it would read a
+// name with a comma as a list.
+QHash<QString, QString> desktopEntry(const QString &path)
+{
+  QHash<QString, QString> values;
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+    return values;
+  bool inEntry = false;
+  while (!file.atEnd())
+    {
+      const QString line = QString::fromUtf8(file.readLine()).trimmed();
+      if (line.startsWith(QLatin1Char('[')))
+        {
+          inEntry = line == QLatin1String("[Desktop Entry]");
+          continue;
+        }
+      const int eq = line.indexOf(QLatin1Char('='));
+      if (!inEntry || eq <= 0)
+        continue;
+      const QString key = line.left(eq).trimmed();
+      if (!values.contains(key))
+        values.insert(key, line.mid(eq + 1).trimmed());
+    }
+  return values;
+}
 
 qint64 filesSize(const QString &dir)
 {
@@ -179,6 +219,151 @@ void Android::openAndroidSettings()
                                                        QStringLiteral("Launch"));
   launch << QStringLiteral("com.android.settings");
   QDBusConnection::sessionBus().asyncCall(launch, idTimeout);
+}
+
+void Android::readUserApps()
+{
+  if (!m_set_up)
+    {
+      if (!m_user_apps.isEmpty())
+        {
+          m_user_apps.clear();
+          emit userAppsChanged();
+        }
+      return;
+    }
+  if (m_reading_apps)
+    {
+      m_read_apps_again = true;
+      return;
+    }
+  m_reading_apps = true;
+
+  QDBusMessage call = QDBusMessage::createMethodCall(waydroidService, containerPath, containerInterface,
+                                                     QStringLiteral("GetUserApps"));
+  QDBusPendingCallWatcher *watcher =
+      new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call, idTimeout), this);
+  connect(watcher, &QDBusPendingCallWatcher::finished, this, &Android::onUserAppsReply);
+}
+
+void Android::onUserAppsReply(QDBusPendingCallWatcher *watcher)
+{
+  QDBusPendingReply<QStringList> reply = *watcher;
+  watcher->deleteLater();
+  m_reading_apps = false;
+  if (m_read_apps_again)
+    {
+      m_read_apps_again = false;
+      readUserApps();
+      return;
+    }
+  if (reply.isError())
+    {
+      // UnknownMethod: a Waydroid without it, the list stays empty
+      qWarning() << "Reading the installed Android apps failed:" << reply.error().name()
+                 << reply.error().message();
+      return;
+    }
+
+  struct App
+  {
+    QString packageName;
+    QString name;
+    QString icon;
+  };
+  QVector<App> apps;
+  QStringList packages = reply.value();
+  for (const QString &package: packages)
+    {
+      App app{package, package, QString()};
+      // Waydroid's launcher for the app (user_manager): Name and Icon
+      const QString launcher = QStandardPaths::locate(QStandardPaths::ApplicationsLocation,
+                                                      QStringLiteral("waydroid.%1.desktop").arg(package));
+      if (!launcher.isEmpty())
+        {
+          const QHash<QString, QString> entry = desktopEntry(launcher);
+          if (!entry.value(QStringLiteral("Name")).isEmpty())
+            app.name = entry.value(QStringLiteral("Name"));
+          const QString icon = entry.value(QStringLiteral("Icon"));
+          if (icon.startsWith(QLatin1Char('/')))
+            app.icon = QUrl::fromLocalFile(icon).toString();
+        }
+      apps << app;
+    }
+  QCollator collator;
+  collator.setCaseSensitivity(Qt::CaseInsensitive);
+  collator.setNumericMode(true);
+  std::sort(apps.begin(), apps.end(), [&collator](const App &a, const App &b) {
+      const int order = collator.compare(a.name, b.name);
+      return order != 0 ? order < 0 : a.packageName < b.packageName;
+    });
+
+  QVariantList list;
+  for (const App &app: apps)
+    {
+      QVariantMap entry;
+      entry.insert(QStringLiteral("packageName"), app.packageName);
+      entry.insert(QStringLiteral("name"), app.name);
+      entry.insert(QStringLiteral("icon"), app.icon);
+      list << entry;
+    }
+  if (list != m_user_apps)
+    {
+      m_user_apps = list;
+      emit userAppsChanged();
+    }
+
+}
+
+void Android::uninstallApp(const QString &packageName)
+{
+  if (m_uninstalling.contains(packageName))
+    return;
+  m_uninstalling << packageName;
+  m_uninstall_error.clear();
+  emit uninstallingChanged();
+
+  // D-Bus activation starts the Waydroid app if it does not run
+  QDBusMessage call = QDBusMessage::createMethodCall(runnerService, runnerPath, runnerService,
+                                                     QStringLiteral("Uninstall"));
+  call << packageName;
+  QDBusPendingCallWatcher *watcher =
+      new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, uninstallTimeout), this);
+  connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, packageName](QDBusPendingCallWatcher *w) {
+      QDBusPendingReply<> reply = *w;
+      w->deleteLater();
+      m_uninstalling.removeAll(packageName);
+      if (reply.isError())
+        {
+          QDBusError e = reply.error();
+          qWarning() << "The Waydroid app did not uninstall" << packageName << ":" << e.name() << e.message();
+          QString name = packageName;
+          for (const QVariant &app: m_user_apps)
+            {
+              const QVariantMap entry = app.toMap();
+              if (entry.value(QStringLiteral("packageName")).toString() == packageName)
+                name = entry.value(QStringLiteral("name")).toString();
+            }
+          // UnknownMethod: the instance still runs the app's version from
+          // before its package was updated
+          if (e.type() == QDBusError::UnknownMethod)
+            m_uninstall_error = tr("The running Waydroid app is an older version. Stop Android, close the app, then try again.");
+          else if (e.name() == runnerErrorPrefix + QLatin1String("Updating"))
+            m_uninstall_error = tr("Android is being updated. Try again afterwards.");
+          else if (e.name() == runnerErrorPrefix + QLatin1String("Orphaned"))
+            m_uninstall_error = tr("Android runs without the Waydroid app's session. Open Waydroid and restart Android, then try again.");
+          else if (e.name() == runnerErrorPrefix + QLatin1String("Stopped"))
+            m_uninstall_error = tr("%1 was not uninstalled: Android stopped first.").arg(name);
+          else if (e.name() == runnerErrorPrefix + QLatin1String("Failed"))
+            m_uninstall_error = tr("%1 was not uninstalled. Android says: %2").arg(name, e.message());
+          else if (e.type() == QDBusError::NoReply || e.type() == QDBusError::Timeout)
+            m_uninstall_error = tr("%1 was not uninstalled: Android did not answer.").arg(name);
+          else
+            m_uninstall_error = tr("The Waydroid app did not start.");
+        }
+      emit uninstallingChanged();
+      readUserApps();
+    });
 }
 
 void Android::refresh()

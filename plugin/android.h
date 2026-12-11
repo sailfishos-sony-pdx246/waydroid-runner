@@ -38,8 +38,11 @@
 #ifndef ANDROID_H
 #define ANDROID_H
 
+#include <QHash>
 #include <QObject>
 #include <QString>
+#include <QStringList>
+#include <QVariantList>
 
 class QDBusPendingCallWatcher;
 class QDBusServiceWatcher;
@@ -62,6 +65,11 @@ class QNetworkReply;
 // uncertified devices asks for: Waydroid's root service reads it from this
 // user's Android data (id.waydro.ContainerManager.GetGoogleServicesId,
 // another patch of this port's Waydroid).
+// The Android apps that this user installed, to uninstall them: Sailfish OS's
+// home screen cannot (its uninstall button is App Support's). Waydroid's root
+// service lists them, not Android's own (id.waydro.ContainerManager.GetUserApps,
+// a third patch); the Waydroid app uninstalls them
+// (org.sailfishosopen.WaydroidRunner.Uninstall).
 class Android : public QObject
 {
   Q_OBJECT
@@ -96,6 +104,14 @@ class Android : public QObject
   Q_PROPERTY(QString googleServicesId READ googleServicesId NOTIFY googleServicesIdChanged)
   Q_PROPERTY(bool readingGoogleServicesId READ readingGoogleServicesId NOTIFY googleServicesIdChanged)
   Q_PROPERTY(QString googleServicesIdError READ googleServicesIdError NOTIFY googleServicesIdChanged)
+  // A map for each app: "packageName", "name" and "icon" (a URL, empty
+  // without one), sorted by name; name and icon from the app's launcher.
+  // Empty until read (readUserApps), and with a Waydroid without the method.
+  Q_PROPERTY(QVariantList userApps READ userApps NOTIFY userAppsChanged)
+  // The apps being uninstalled (uninstallApp), and why the last uninstall
+  // failed
+  Q_PROPERTY(QStringList uninstalling READ uninstalling NOTIFY uninstallingChanged)
+  Q_PROPERTY(QString uninstallError READ uninstallError NOTIFY uninstallingChanged)
 
 public:
   enum class State
@@ -151,6 +167,9 @@ public:
   bool runnerAppWindows() const { return m_runner_app_windows; }
   bool appWindowsSupported() const { return m_app_windows_supported; }
   QString appWindowsUnavailable() const { return m_app_windows_unavailable; }
+  QVariantList userApps() const { return m_user_apps; }
+  QStringList uninstalling() const { return m_uninstalling; }
+  QString uninstallError() const { return m_uninstall_error; }
 
   Q_INVOKABLE void refresh();
   Q_INVOKABLE void remove();
@@ -163,6 +182,10 @@ public:
   // Android's Settings app (apps' permissions, storage, uninstalling them),
   // opened through the Waydroid app, which starts Android if needed
   Q_INVOKABLE void openAndroidSettings();
+  Q_INVOKABLE void readUserApps();
+  // Through the Waydroid app, which starts Android for it if needed (and
+  // stops it again afterwards), and replies once it is done
+  Q_INVOKABLE void uninstallApp(const QString &packageName);
 
 signals:
   void runnerStateChanged();
@@ -172,6 +195,8 @@ signals:
   void stateChanged();
   void googleServicesIdChanged();
   void updateChanged();
+  void userAppsChanged();
+  void uninstallingChanged();
 
 private slots:
   void onRunnerStateChanged(const QString &state);
@@ -180,6 +205,7 @@ private slots:
   void onRemoveReply(QDBusPendingCallWatcher *watcher);
   void onGoogleServicesIdReply(QDBusPendingCallWatcher *watcher);
   void onUpdateReply(QDBusPendingCallWatcher *watcher);
+  void onUserAppsReply(QDBusPendingCallWatcher *watcher);
 
 private:
   // the entry of a channel file that Waydroid would download (the first one
@@ -224,6 +250,11 @@ private:
   QDBusServiceWatcher *m_runner_watcher{nullptr};
   bool    m_app_windows_supported{false};
   QString m_app_windows_unavailable;
+  QVariantList m_user_apps;
+  bool    m_reading_apps{false};
+  bool    m_read_apps_again{false};
+  QStringList m_uninstalling;
+  QString m_uninstall_error;
 };
 
 #endif // ANDROID_H

@@ -49,7 +49,9 @@ import org.sailfishosopen.waydroidrunner 1.0
 // image. The page asks the download channel for an update whenever it
 // opens; the Waydroid app runs the update. With Google apps, the page shows
 // the ID for Google Play's registration. The Android section also tells
-// where Android's storage is (~/android_storage).
+// where Android's storage is (~/android_storage). Installed apps lists the
+// Android apps that the user installed, to uninstall them: Sailfish OS's home
+// screen cannot.
 ApplicationSettings {
     id: page
 
@@ -70,6 +72,34 @@ ApplicationSettings {
         return Format.formatDate(new Date(seconds * 1000), Formatter.DateLong)
     }
 
+    // userAppsModel follows android.userApps row by row: the rows that stay
+    // keep their items, and with them a remorse that runs on one
+    function syncUserApps() {
+        var apps = android.userApps
+        var listed = {}
+        var i, j
+        for (i = 0; i < apps.length; ++i)
+            listed[apps[i].packageName] = true
+        for (j = userAppsModel.count - 1; j >= 0; --j) {
+            if (!listed[userAppsModel.get(j).packageName])
+                userAppsModel.remove(j)
+        }
+        for (i = 0; i < apps.length; ++i) {
+            var app = {"packageName": apps[i].packageName, "name": apps[i].name, "icon": apps[i].icon}
+            for (j = i; j < userAppsModel.count; ++j) {
+                if (userAppsModel.get(j).packageName === app.packageName)
+                    break
+            }
+            if (j === userAppsModel.count) {
+                userAppsModel.insert(i, app)
+            } else {
+                if (j !== i)
+                    userAppsModel.move(j, i, 1)
+                userAppsModel.set(i, app)
+            }
+        }
+    }
+
     onStatusChanged: {
         if (status === PageStatus.Activating) {
             android.refresh()
@@ -77,11 +107,29 @@ ApplicationSettings {
                 android.checkForUpdate()
             if (android.setUp && android.googleApps)
                 android.readGoogleServicesId()
+            if (android.setUp)
+                android.readUserApps()
         }
     }
 
     Android {
         id: android
+
+        onUserAppsChanged: page.syncUserApps()
+    }
+
+    // Apps installed or uninstalled in Android while Settings was in the
+    // background: the list is read again when it comes back on this page
+    Connections {
+        target: Qt.application
+        onActiveChanged: {
+            if (Qt.application.active && page.status === PageStatus.Active && android.setUp)
+                android.readUserApps()
+        }
+    }
+
+    ListModel {
+        id: userAppsModel
     }
 
     ConfigurationValue {
@@ -426,6 +474,131 @@ ApplicationSettings {
             anchors.horizontalCenter: parent.horizontalCenter
             text: qsTr("Open the registration page")
             onClicked: Qt.openUrlExternally(page.registrationPage)
+        }
+    }
+
+    // The Android apps that the user installed (not Android's own, which
+    // cannot be uninstalled), to uninstall them
+    SectionHeader {
+        visible: installedApps.visible
+        text: qsTr("Installed apps")
+    }
+
+    Column {
+        id: installedApps
+
+        width: parent.width
+        visible: android.setUp && android.state !== Android.Removing && userAppsModel.count > 0
+
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2*x
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.secondaryHighlightColor
+            text: qsTr("The Android apps that you installed. Tap one to uninstall it. If Android does not run, it starts for this and stops again afterwards.")
+        }
+
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2*x
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.errorColor
+            visible: android.uninstallError.length > 0
+            text: android.uninstallError
+        }
+
+        Item {
+            width: 1
+            height: Theme.paddingMedium
+        }
+
+        Repeater {
+            model: userAppsModel
+
+            ListItem {
+                id: appItem
+
+                readonly property bool uninstalling: android.uninstalling.indexOf(model.packageName) >= 0
+
+                function uninstall() {
+                    var packageName = model.packageName
+                    remorseAction(qsTr("Uninstalling"), function() { android.uninstallApp(packageName) })
+                }
+
+                width: installedApps.width
+                contentHeight: Theme.itemSizeMedium
+                enabled: !uninstalling
+                onClicked: openMenu()
+
+                menu: Component {
+                    ContextMenu {
+                        MenuItem {
+                            text: qsTr("Uninstall")
+                            onClicked: appItem.uninstall()
+                        }
+                    }
+                }
+
+                Image {
+                    id: appIcon
+
+                    x: Theme.horizontalPageMargin
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.iconSizeMedium
+                    height: Theme.iconSizeMedium
+                    sourceSize.width: width
+                    sourceSize.height: height
+                    source: model.icon.length > 0
+                            ? model.icon
+                            : "image://theme/icon-m-file-apk?" + (appItem.highlighted ? Theme.highlightColor : Theme.primaryColor)
+                    opacity: appItem.uninstalling ? Theme.opacityLow : 1.0
+                }
+
+                Column {
+                    anchors {
+                        left: appIcon.right
+                        leftMargin: Theme.paddingMedium
+                        right: busy.visible ? busy.left : parent.right
+                        rightMargin: Theme.horizontalPageMargin
+                        verticalCenter: parent.verticalCenter
+                    }
+
+                    Label {
+                        width: parent.width
+                        truncationMode: TruncationMode.Fade
+                        color: appItem.highlighted ? Theme.highlightColor : Theme.primaryColor
+                        opacity: appItem.uninstalling ? Theme.opacityLow : 1.0
+                        text: model.name
+                    }
+
+                    Label {
+                        width: parent.width
+                        truncationMode: TruncationMode.Fade
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                        color: appItem.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
+                        text: !appItem.uninstalling
+                              ? model.packageName
+                              : android.runnerState === "running"
+                                ? qsTr("Uninstalling")
+                                : qsTr("Starting Android to uninstall it")
+                    }
+                }
+
+                BusyIndicator {
+                    id: busy
+
+                    anchors {
+                        right: parent.right
+                        rightMargin: Theme.horizontalPageMargin
+                        verticalCenter: parent.verticalCenter
+                    }
+                    size: BusyIndicatorSize.ExtraSmall
+                    running: appItem.uninstalling
+                    visible: running
+                }
+            }
         }
     }
 
