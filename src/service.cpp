@@ -70,7 +70,10 @@ Service::Service(QQuickView *view, Runner *runner, Setup *setup, QObject *parent
   connect(m_setup, &Setup::finished, this, &Service::onSetupFinished);
   m_view->installEventFilter(this);
 
-  connect(m_runner, &Runner::appLaunched, this, [this]() { m_starting_launched = true; });
+  connect(m_runner, &Runner::appLaunched, this, [this]() {
+      m_starting_launched = true;
+      onActiveChanged();
+  });
   connect(m_runner, &Runner::windowNeeded, this, &Service::Show);
   connect(m_view, &QWindow::activeChanged, this, &Service::onActiveChanged);
 
@@ -159,8 +162,12 @@ void Service::Launch(const QString &package)
 
 void Service::onActiveChanged()
 {
-  // The app's window came over the starting screen: it has done its job.
-  // Not before the app was launched (the user went to the home screen).
+  // The starting screen has done its job once the app has been opened and
+  // the screen is no longer in front: the app's window came over it, or the
+  // user went elsewhere while Android was starting (then the app's window
+  // is the app's card). Not before the app was opened: leaving the screen
+  // during the start must not close it at once, and the app's window may
+  // come before "waydroid app launch" returns (appLaunched).
   if (!m_starting || !m_starting_launched || m_view->isActive())
     return;
   m_starting = false;
