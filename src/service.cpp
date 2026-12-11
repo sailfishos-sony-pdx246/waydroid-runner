@@ -40,6 +40,7 @@
 #include "setup.h"
 
 #include <QDBusConnection>
+#include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QEvent>
@@ -47,6 +48,9 @@
 #include <QMetaObject>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QTimer>
 #include <QWindow>
 
 #include <MDConfItem>
@@ -56,6 +60,29 @@
 const QString Service::name = QStringLiteral("org.sailfishosopen.WaydroidRunner");
 const QString Service::path = QStringLiteral("/org/sailfishosopen/WaydroidRunner");
 const QString Service::closeActionKey = QStringLiteral("/apps/waydroid-runner/close_action");
+
+namespace {
+
+// An Android package name, as Android's package manager takes it
+const QRegularExpression packageName(QStringLiteral("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$"));
+
+const QString errorPrefix = QStringLiteral("org.sailfishosopen.WaydroidRunner.Error.");
+
+// Android started for uninstalling apps stops again once Waydroid's session
+// has deleted their launchers, and Android has had the time to write its
+// package list (about 10 seconds after a change): Waydroid's stop kills
+// Android (lxc-stop -k). After a minute in any case.
+const qint64 removalSettleTime = 12 * 1000;
+const qint64 removalMaxTime = 60 * 1000;
+
+// Waydroid's launcher of an Android app (user_manager); empty without one
+QString launcherOf(const QString &package)
+{
+  return QStandardPaths::locate(QStandardPaths::ApplicationsLocation,
+                                QStringLiteral("waydroid.%1.desktop").arg(package));
+}
+
+}
 
 Service::Service(QQuickView *view, Runner *runner, Setup *setup, QObject *parent):
   QObject(parent),
@@ -75,6 +102,11 @@ Service::Service(QQuickView *view, Runner *runner, Setup *setup, QObject *parent
       onActiveChanged();
   });
   connect(m_runner, &Runner::windowNeeded, this, &Service::Show);
+  connect(m_runner, &Runner::appRemoved, this, &Service::onAppRemoved);
+
+  m_removal_timer = new QTimer(this);
+  m_removal_timer->setInterval(1000);
+  connect(m_removal_timer, &QTimer::timeout, this, &Service::checkRemovals);
   connect(m_view, &QWindow::activeChanged, this, &Service::onActiveChanged);
 
   m_close_action = new MDConfItem(closeActionKey, this);
@@ -135,6 +167,7 @@ void Service::activateWindow(const QStringList &args)
 void Service::Launch(const QString &package)
 {
   m_called = true;
+  m_stop_after_removal = false;
   m_runner->launchApp(package);
 
   // Android's start decides whether the app opens in a window of its own
@@ -185,6 +218,7 @@ void Service::onActiveChanged()
 void Service::Show()
 {
   m_called = true;
+  m_stop_after_removal = false;
   // A notification's tap (Waydroid's x-nemo-remote-action-default) while
   // Android runs with a window per app: Android opens the notification's
   // target in the app's own window, which the runner's would cover
@@ -208,6 +242,7 @@ void Service::openWindow()
 
 void Service::showWindow()
 {
+  m_stop_after_removal = false;
   // Silica's ApplicationWindow shows the window full screen and raises it
   QQuickItem *window = m_view->rootObject();
   if (!window || !QMetaObject::invokeMethod(window, "activate"))
@@ -229,6 +264,7 @@ void Service::Stop()
 void Service::Update()
 {
   m_called = true;
+  m_stop_after_removal = false;
   // Not set up: nothing to update; the window offers the setup
   if (!Setup::initialized())
     {
@@ -250,6 +286,99 @@ void Service::Update()
         startUpdate();
     }
   showWindow();
+}
+
+void Service::Uninstall(const QString &package)
+{
+  m_called = true;
+  if (!packageName.match(package).hasMatch())
+    {
+      if (calledFromDBus())
+        sendErrorReply(QDBusError::InvalidArgs, QStringLiteral("Not an Android package name"));
+      return;
+    }
+
+  QString error;
+  if (!Setup::initialized())
+    error = QStringLiteral("NotSetUp");
+  else if (m_runner->updating())
+    error = QStringLiteral("Updating");
+  else if (m_runner->orphaned() || m_runner->stoppingOrphaned())
+    error = QStringLiteral("Orphaned");
+  if (!error.isEmpty())
+    {
+      std::cerr << "Cannot uninstall " << package.toStdString() << " now: " << error.toStdString() << "\n";
+      if (calledFromDBus())
+        sendErrorReply(errorPrefix + error, QStringLiteral("Android cannot uninstall apps now"));
+      return;
+    }
+
+  Removal removal;
+  removal.launcher = !launcherOf(package).isEmpty();
+  m_removals.insert(package, removal);
+  m_runner->removeApp(package);
+  if (calledFromDBus())
+    {
+      setDelayedReply(true);
+      m_uninstall_calls << qMakePair(package, message());
+    }
+
+  // Android does not run: it starts without a window, and stops again once
+  // the app is gone. Not if the window is open: it shows Android.
+  if (!m_runner->sessionActive())
+    {
+      m_stop_after_removal = !m_open;
+      m_runner->start();
+    }
+}
+
+void Service::onAppRemoved(const QString &package, const QString &error)
+{
+  for (int i = m_uninstall_calls.size() - 1; i >= 0; --i)
+    {
+      if (m_uninstall_calls.at(i).first != package)
+        continue;
+      const QDBusMessage &call = m_uninstall_calls.at(i).second;
+      QDBusConnection::sessionBus().send(error.isEmpty() ? call.createReply()
+                                                         : call.createErrorReply(errorPrefix + QStringLiteral("Failed"), error));
+      m_uninstall_calls.removeAt(i);
+    }
+
+  auto it = m_removals.find(package);
+  if (it == m_removals.end())
+    return;
+  // not uninstalled: nothing to wait for
+  if (!error.isEmpty())
+    m_removals.erase(it);
+  else
+    it->done.start();
+  if (!m_removal_timer->isActive())
+    m_removal_timer->start();
+}
+
+void Service::checkRemovals()
+{
+  for (auto it = m_removals.begin(); it != m_removals.end(); )
+    {
+      const QElapsedTimer &done = it->done;
+      const bool gone = done.isValid() &&
+          ((done.hasExpired(removalSettleTime) && (!it->launcher || launcherOf(it.key()).isEmpty())) ||
+           done.hasExpired(removalMaxTime));
+      if (gone)
+        it = m_removals.erase(it);
+      else
+        ++it;
+    }
+  if (!m_removals.isEmpty() || m_runner->removingApps())
+    return;
+  m_removal_timer->stop();
+
+  if (m_stop_after_removal && !m_open && m_runner->sessionActive())
+    {
+      std::cerr << "Stopping Android, which started for uninstalling apps\n";
+      m_runner->stopSession();
+    }
+  m_stop_after_removal = false;
 }
 
 void Service::startUpdate()
@@ -275,6 +404,7 @@ bool Service::eventFilter(QObject *object, QEvent *event)
   if (object == m_view && event->type() == QEvent::Show && !m_open)
     {
       m_open = true;
+      m_stop_after_removal = false;
       emit OpenChanged(m_open);
     }
   else if (object == m_view && event->type() == QEvent::Close && m_open)
@@ -304,6 +434,15 @@ bool Service::eventFilter(QObject *object, QEvent *event)
 
 void Service::onSessionFinished()
 {
+  // Uninstalls drop out with the session (Runner::removeApp)
+  for (const auto &call: m_uninstall_calls)
+    QDBusConnection::sessionBus().send(call.second.createErrorReply(errorPrefix + QStringLiteral("Stopped"),
+                                                                    QStringLiteral("Android stopped first")));
+  m_uninstall_calls.clear();
+  m_removals.clear();
+  m_removal_timer->stop();
+  m_stop_after_removal = false;
+
   // Android has stopped for an update (Update): update it now. A session
   // that crashed on its way out left Android running: stop that first;
   // if that is what failed (ErrorUnexpected), no update (no loop), and the

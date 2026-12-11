@@ -38,13 +38,19 @@
 #ifndef SERVICE_H
 #define SERVICE_H
 
+#include <QDBusContext>
+#include <QDBusMessage>
 #include <QElapsedTimer>
+#include <QList>
+#include <QMap>
 #include <QObject>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 
 class MDConfItem;
 class QQuickView;
+class QTimer;
 class Runner;
 class Setup;
 
@@ -76,7 +82,13 @@ class Setup;
 // window (Setup::startUpdate) and starts Android again when it is done.
 // Started through D-Bus activation for it, the instance does not start
 // Android first (main.cpp).
-class Service : public QObject
+//
+// Uninstall() uninstalls an Android app (Settings > Apps > Waydroid lists the
+// apps that the user installed; Sailfish OS's home screen cannot uninstall
+// them). If Android does not run, it starts for this without a window, and
+// stops again once the app is gone (checkRemovals), unless the window or an
+// app was opened meanwhile.
+class Service : public QObject, protected QDBusContext
 {
   Q_OBJECT
   Q_CLASSINFO("D-Bus Interface", "org.sailfishosopen.WaydroidRunner")
@@ -125,6 +137,13 @@ public slots:
   Q_SCRIPTABLE void Stop();
   // Stop Android, update it, start it again; the window shows the update
   Q_SCRIPTABLE void Update();
+  // Uninstall an Android app (Runner::removeApp), starting Android for it
+  // if needed. Replies once Android has uninstalled it. Errors: InvalidArgs
+  // (no package name), and org.sailfishosopen.WaydroidRunner.Error.NotSetUp,
+  // .Updating, .Orphaned (Android runs without its session: the window
+  // offers a restart), .Stopped (Android stopped first) or .Failed (with
+  // Android's reason).
+  Q_SCRIPTABLE void Uninstall(const QString &package);
 
 private slots:
   // The starting screen closes once the app's window is over it
@@ -149,6 +168,9 @@ protected:
   void onSetupStateChanged();
   void onSetupFinished();
   void onApplicationStateChanged(Qt::ApplicationState state);
+  void onAppRemoved(const QString &package, const QString &error);
+  // Stops Android once the apps are gone, if it started for their removal
+  void checkRemovals();
 
 protected:
   QQuickView *m_view;
@@ -164,6 +186,20 @@ protected:
   bool        m_starting{false};
   bool        m_starting_launched{false};
   bool        m_closing_starting_screen{false};
+  // Uninstall: the apps on their way out, and whether Android started for
+  // them alone (it is stopped again afterwards)
+  struct Removal
+  {
+    // the app had a launcher when its removal was asked for
+    bool launcher{false};
+    // since Android uninstalled it; invalid before
+    QElapsedTimer done;
+  };
+  QMap<QString, Removal> m_removals;
+  // the D-Bus calls that wait for their app's removal
+  QList<QPair<QString, QDBusMessage>> m_uninstall_calls;
+  QTimer     *m_removal_timer{nullptr};
+  bool        m_stop_after_removal{false};
 };
 
 #endif // SERVICE_H

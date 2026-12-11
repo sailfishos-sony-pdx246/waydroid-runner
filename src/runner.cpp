@@ -44,6 +44,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QFile>
 #include <QProcessEnvironment>
 #include <QSettings>
@@ -333,6 +334,51 @@ void Runner::launchPendingApp()
   m_pending_app.clear();
 }
 
+void Runner::removeApp(const QString &package)
+{
+  if (!m_pending_removals.contains(package) && package != m_removing_app)
+    m_pending_removals << package;
+  removePendingApps();
+}
+
+bool Runner::removingApps() const
+{
+  return !m_pending_removals.isEmpty() || !m_removing_app.isEmpty();
+}
+
+void Runner::removePendingApps()
+{
+  // As launchPendingApp: only into our running session
+  if (m_pending_removals.isEmpty() || !m_ui_ready || m_status_code != Status::WaitingForUI ||
+      !m_removing_app.isEmpty())
+    return;
+
+  m_removing_app = m_pending_removals.takeFirst();
+  std::cout << "Uninstalling " << m_removing_app.toStdString() << std::endl;
+  // It replies once Android has removed the app, which may take a while for
+  // an app with much data (the root service gives up after 2 minutes)
+  QDBusMessage call = containerCall(QStringLiteral("UninstallApp"));
+  call << m_removing_app;
+  QDBusPendingCallWatcher *watcher =
+      new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call, 150 * 1000), this);
+  connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+      QDBusPendingReply<> reply = *w;
+      w->deleteLater();
+      const QString package = m_removing_app;
+      m_removing_app.clear();
+      QString error;
+      if (reply.isError())
+        {
+          error = reply.error().message();
+          std::cerr << "Not uninstalled: " << package.toStdString() << ": " << error.toStdString() << std::endl;
+        }
+      else
+        std::cout << "Uninstalled " << package.toStdString() << std::endl;
+      emit appRemoved(package, error);
+      removePendingApps();
+    });
+}
+
 void Runner::setStartingApp(const QString &package)
 {
   // Waydroid's launcher for the app (user_manager): Name and Icon
@@ -433,6 +479,7 @@ void Runner::onCheckSession()
           m_status_code = Status::WaitingForUI;
           emit statusChanged();
           launchPendingApp();
+          removePendingApps();
           return;
         }
 
@@ -505,6 +552,7 @@ void Runner::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
   m_ui_ready = false;
   m_android_ready = false;
   m_pending_app.clear();
+  m_pending_removals.clear();
 
   bool c = (exitStatus == QProcess::CrashExit);
   if (m_crashed != c)
@@ -665,6 +713,7 @@ void Runner::onOrphanedStopped(QDBusPendingCallWatcher *watcher)
 
   // Not stopped: no new attempt by itself (the window offers one)
   m_pending_app.clear();
+  m_pending_removals.clear();
   m_orphaned = !stopped;
   if (stopped) {
     m_status = tr("Android session finished");
@@ -703,6 +752,7 @@ void Runner::onFullUIFinished()
     {
       m_ui_ready = true;
       launchPendingApp();
+      removePendingApps();
     }
 }
 

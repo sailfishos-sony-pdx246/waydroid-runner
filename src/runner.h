@@ -100,6 +100,16 @@ public:
   // Android is up, the last requested app waits for it.
   Q_INVOKABLE void launchApp(const QString &package);
 
+  // Uninstall an Android app through Waydroid's root service
+  // (id.waydro.ContainerManager.UninstallApp, a patch of this port's
+  // Waydroid: Android's own "pm uninstall" in the container; "waydroid app
+  // remove" cannot uninstall an app from a store). Waydroid's session then
+  // deletes the app's launcher. Before Android is up, the request waits for
+  // it; a session that ends drops it. One at a time, in order.
+  Q_INVOKABLE void removeApp(const QString &package);
+  // removals that wait for Android, or run
+  bool removingApps() const;
+
   // Android runs with a window per app (since its last start)
   bool appWindows() const { return m_app_windows; }
 
@@ -135,6 +145,8 @@ signals:
   // "waydroid app launch" has returned: Android has started and opened the
   // app (its window comes next)
   void appLaunched();
+  // Android has uninstalled package; or not, and error tells why
+  void appRemoved(const QString &package, const QString &error);
   // Android starts again in the runner's window (checkAppWindows): show it
   void windowNeeded();
 
@@ -172,6 +184,7 @@ protected:
   void onStdOut();
   void onStdErr();
   void launchPendingApp();
+  void removePendingApps();
 
 protected:
   QProcess   *m_process_session{nullptr};
@@ -191,6 +204,9 @@ protected:
   bool        m_restart_in_window{false};
   QString     m_last_app;
   QString     m_pending_app;
+  QStringList m_pending_removals;
+  // the package whose removal runs
+  QString     m_removing_app;
   QString     m_starting_app_name;
   QString     m_starting_app_icon;
   // Apps can be launched: the session runs (per-app windows), or

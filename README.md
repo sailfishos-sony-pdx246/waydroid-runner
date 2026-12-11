@@ -242,6 +242,7 @@ D-Bus interface on the session bus: service and interface
 | `Hide()` | Close the window, as the user would; Android keeps running unless the setting is `stop` |
 | `Stop()` | Stop the Android session, or Android left without it |
 | `Update()` | Update Android: stop it, run the update in the window and start Android again (the settings page's *Update Android*); without Android set up, `Show()` |
+| `Uninstall(s)` | Uninstall the Android app with this package once Android is up (Waydroid's `UninstallApp`), and reply when Android has done it. If Android does not run, it starts without the window and stops again once the app's launcher is gone, unless the window or an app was opened meanwhile. Errors `org.sailfishosopen.WaydroidRunner.Error.NotSetUp`, `.Updating`, `.Orphaned` (Android runs without its session), `.Stopped` (Android stopped first) and `.Failed` (with Android's reason) |
 | `State` (s) | `setup` (Android is not set up yet), `updating` (Android is being updated), `stopped`, `starting`, `running`, `stopping` or `error`; signal `StateChanged(s)` |
 | `Open` (b) | Whether the window is open, on screen or in the app switcher; signal `OpenChanged(b)` |
 | `AppWindows` (b) | Whether the Android that runs or starts has a window per app (decided at its start) |
