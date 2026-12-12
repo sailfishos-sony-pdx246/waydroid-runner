@@ -5,7 +5,7 @@ Name:       waydroid-runner
 %{!?qtc_make:%define qtc_make make}
 %{?qtc_builddir:%define _builddir %qtc_builddir}
 Summary:    Waydroid session wrapper
-Version:    0.13.5
+Version:    0.13.6
 Release:    1
 Group:      Qt/Qt
 License:    BSD-3
