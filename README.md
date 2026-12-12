@@ -224,10 +224,16 @@ The runner decides at each start of Android. All of these must hold:
 Android then runs on Sailfish OS's display instead of in the runner's
 window, which shows only the setup, an update, errors, and a starting
 screen with the app's icon and name for an app opened while Android
-starts. Once Android has booted, the runner checks that the display
-driver made the windows (`waydroid.alien_windows` is `1`); if not,
-Android starts again in the runner's window. Android keeps running when
-the last app's window closes; *Stop Android* in the settings stops it.
+starts. Opened while Android runs, the window says where Android's apps
+are and how to get a first one: buttons open Android's browser and, in
+images with Google apps, Google Play. The starting screen and the window
+from which one of these opened close two seconds after the app's window
+came over them, not at once: Lipstick 0.37 crashes when a window closes
+just after another one covered it. Once Android has booted, the runner
+checks that the display driver made the windows
+(`waydroid.alien_windows` is `1`); if not, Android starts again in the
+runner's window. Android keeps running when the last app's window
+closes; *Stop Android* in the settings stops it.
 
 ## Android apps
 
