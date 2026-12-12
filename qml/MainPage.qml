@@ -41,6 +41,7 @@ import QtQuick 2.0
 import Sailfish.Silica 1.0
 import "."
 import org.sailfishosopen 1.0
+import Nemo.Configuration 1.0
 
 Page {
     id: root
@@ -57,6 +58,10 @@ Page {
     // The session ended with an error, or Android still runs without it
     property bool restartShown: runner.orphaned || runner.statusCode == Runner.ErrorCrashed
                                 || runner.statusCode == Runner.ErrorExited
+    // Android runs with a window for each app, so none of it is in this
+    // window: where Android's apps are, and how to get a first one
+    property bool readyShown: runner.appWindows && runner.statusCode == Runner.WaitingForUI
+                              && !root.startingApp && !root.setupShown && !root.restartShown
 
     SetupView {
         anchors.fill: parent
@@ -68,7 +73,7 @@ Page {
         anchors.centerIn: root
         running: false
         size: BusyIndicatorSize.Large
-        visible: !root.setupShown
+        visible: !root.setupShown && !root.readyShown
     }
 
     // The app being opened while Android starts (per-app windows)
@@ -81,7 +86,7 @@ Page {
                 ? runner.startingAppIcon : Qt.resolvedUrl("icons/waydroid.png")
         sourceSize.width: root.startingApp ? Theme.iconSizeLauncher : busyInd.width / 2
         sourceSize.height: root.startingApp ? Theme.iconSizeLauncher : busyInd.width / 2
-        visible: (!appStarted || appFinished) && !root.setupShown
+        visible: (!appStarted || appFinished) && !root.setupShown && !root.readyShown
     }
 
     Label {
@@ -94,8 +99,88 @@ Page {
         verticalAlignment: Text.AlignVCenter
         text: root.startingApp ? runner.startingAppName : runner.status
         visible: (!appStarted || appFinished) && !root.setupShown && !root.restartShown
+                 && !root.readyShown
         width: root.width - 2*Theme.horizontalPageMargin
         wrapMode: Text.WordWrap
+    }
+
+    // What closing this window does (Settings > Apps > Waydroid)
+    ConfigurationValue {
+        id: closeAction
+        key: "/apps/waydroid-runner/close_action"
+        defaultValue: "keep-running"
+    }
+
+    // An Android app's name as the app grid shows it (its launcher), or
+    // fallback while it has none
+    function appName(pkg, fallback) {
+        var name = runner.appName(pkg)
+        return name === pkg ? fallback : name
+    }
+
+    SilicaFlickable {
+        anchors.fill: parent
+        contentHeight: readyColumn.height + Theme.paddingLarge
+        visible: root.readyShown
+
+        Column {
+            id: readyColumn
+            width: parent.width
+            spacing: Theme.paddingLarge
+
+            PageHeader {
+                title: qsTr("Android is running")
+            }
+
+            Image {
+                anchors.horizontalCenter: parent.horizontalCenter
+                source: Qt.resolvedUrl("icons/waydroid.png")
+                sourceSize.width: Theme.iconSizeExtraLarge
+                sourceSize.height: Theme.iconSizeExtraLarge
+            }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2*Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                color: Theme.highlightColor
+                text: qsTr("Android apps open from the app grid, each in a window of its own. The apps you install appear there too.")
+            }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2*Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                color: Theme.highlightColor
+                text: runner.googleApps
+                      ? qsTr("Install apps with Google Play. Before you sign in, register this device once in Settings > Apps > Waydroid. Android's browser can download other app stores, such as F-Droid.")
+                      : qsTr("To install a first app, open Android's browser and download an app store, such as F-Droid, from its website.")
+            }
+
+            ButtonLayout {
+                Button {
+                    // the names are read again whenever the page shows
+                    text: root.readyShown ? root.appName("com.android.vending", qsTr("Google Play")) : ""
+                    visible: runner.googleApps
+                    onClicked: runnerService.openApp("com.android.vending")
+                }
+                Button {
+                    text: root.readyShown ? root.appName("org.lineageos.jelly", qsTr("Browser")) : ""
+                    onClicked: runnerService.openApp("org.lineageos.jelly")
+                }
+            }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2*Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.secondaryHighlightColor
+                text: closeAction.value === "stop"
+                      ? qsTr("Closing this window stops Android (Settings > Apps > Waydroid).")
+                      : qsTr("You can close this window: Android keeps running in the background. Settings > Apps > Waydroid stops it.")
+            }
+        }
     }
 
     // After a crash Android's display may still be there and cover the page:

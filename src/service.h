@@ -119,6 +119,12 @@ public:
   // Ask the instance that owns the D-Bus name to show its window
   static bool activateInstance();
 
+  // From the window's page while Android runs with a window per app
+  // (MainPage): open one of Android's apps in its own window, and close the
+  // runner's window once that window has come over it, as the starting
+  // screen does (onActiveChanged)
+  Q_INVOKABLE void openApp(const QString &package);
+
 public slots:
   // Launcher entry point. The Waydroid icon calls it without arguments:
   // Show(). An Android app's launcher passes the app's package first

@@ -36,6 +36,7 @@
 ****************************************************************************/
 
 #include "runner.h"
+#include "androidstate.h"
 #include "appwindows.h"
 #include "setup.h"
 
@@ -379,21 +380,34 @@ void Runner::removePendingApps()
     });
 }
 
-void Runner::setStartingApp(const QString &package)
+// Waydroid's launcher for an Android app (user_manager): its Name, or the
+// package without a launcher, and its Icon
+static void readLauncher(const QString &package, QString *name, QString *icon)
 {
-  // Waydroid's launcher for the app (user_manager): Name and Icon
+  *name = package;
+  icon->clear();
   QString desktop = QStandardPaths::locate(QStandardPaths::ApplicationsLocation,
                                            QStringLiteral("waydroid.%1.desktop").arg(package));
-  QString name = package;
-  QString icon;
-  if (!desktop.isEmpty())
-    {
-      QSettings entry(desktop, QSettings::IniFormat);
-      entry.setIniCodec("UTF-8");
-      entry.beginGroup(QStringLiteral("Desktop Entry"));
-      name = entry.value(QStringLiteral("Name"), package).toString();
-      icon = entry.value(QStringLiteral("Icon")).toString();
-    }
+  if (desktop.isEmpty())
+    return;
+  QSettings entry(desktop, QSettings::IniFormat);
+  entry.setIniCodec("UTF-8");
+  entry.beginGroup(QStringLiteral("Desktop Entry"));
+  *name = entry.value(QStringLiteral("Name"), package).toString();
+  *icon = entry.value(QStringLiteral("Icon")).toString();
+}
+
+QString Runner::appName(const QString &package) const
+{
+  QString name, icon;
+  readLauncher(package, &name, &icon);
+  return name;
+}
+
+void Runner::setStartingApp(const QString &package)
+{
+  QString name, icon;
+  readLauncher(package, &name, &icon);
   if (!icon.isEmpty() && icon.startsWith(QLatin1Char('/')))
     icon = QUrl::fromLocalFile(icon).toString();
   else
@@ -475,6 +489,7 @@ void Runner::onCheckSession()
               return;
             }
           m_ui_ready = true;
+          m_google_apps = AndroidState::withGoogleApps(AndroidState::readConfig());
           m_status = tr("Android is running");
           m_status_code = Status::WaitingForUI;
           emit statusChanged();

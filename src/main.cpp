@@ -124,6 +124,7 @@ int main(int argc, char *argv[])
     // D-Bus interface: the object first, so that a call queued for the name
     // (D-Bus activation) finds it
     Service *service = new Service(view, runner, setup, app);
+    view->rootContext()->setContextProperty("runnerService", service);
     if (!bus.registerObject(Service::path, service, QDBusConnection::ExportScriptableContents) ||
         !bus.registerService(Service::name))
       {

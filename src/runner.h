@@ -60,6 +60,12 @@ class Runner : public QObject
   // window shows its starting screen
   Q_PROPERTY(QString startingAppName READ startingAppName NOTIFY startingAppChanged)
   Q_PROPERTY(QString startingAppIcon READ startingAppIcon NOTIFY startingAppChanged)
+  // Android runs with a window per app (since its last start): the runner's
+  // window then shows where Android's apps are instead of Android
+  Q_PROPERTY(bool appWindows READ appWindows NOTIFY statusChanged)
+  // Android's system image has Google apps (Google Play); read when Android
+  // is up with a window per app
+  Q_PROPERTY(bool googleApps READ googleApps NOTIFY statusChanged)
 
 public:
   enum class Status
@@ -112,6 +118,11 @@ public:
 
   // Android runs with a window per app (since its last start)
   bool appWindows() const { return m_app_windows; }
+  bool googleApps() const { return m_google_apps; }
+
+  // An Android app's name in the app grid (Waydroid's launcher for it), or
+  // the package if it has no launcher
+  Q_INVOKABLE QString appName(const QString &package) const;
 
   // The starting screen's app: name and icon from its launcher
   void setStartingApp(const QString &package);
@@ -198,6 +209,7 @@ protected:
   // the display of the session (m_nested_socket or m_host_socket)
   QString     m_wayland_socket;
   bool        m_app_windows{false};
+  bool        m_google_apps{false};
   // Android's display driver made no windows per app: the runner's window
   // from now on, and the start that found it out is redone there
   bool        m_app_windows_failed{false};

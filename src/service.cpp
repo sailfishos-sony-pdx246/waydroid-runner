@@ -202,6 +202,16 @@ void Service::Launch(const QString &package)
     }
 }
 
+void Service::openApp(const QString &package)
+{
+  if (package.isEmpty())
+    return;
+  m_stop_after_removal = false;
+  m_starting = true;
+  m_starting_launched = false;
+  m_runner->launchApp(package);
+}
+
 void Service::onActiveChanged()
 {
   // The starting screen has done its job once the app has been opened and
