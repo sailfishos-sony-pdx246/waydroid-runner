@@ -107,6 +107,10 @@ Service::Service(QQuickView *view, Runner *runner, Setup *setup, QObject *parent
   m_removal_timer = new QTimer(this);
   m_removal_timer->setInterval(1000);
   connect(m_removal_timer, &QTimer::timeout, this, &Service::checkRemovals);
+  m_close_starting_timer = new QTimer(this);
+  m_close_starting_timer->setSingleShot(true);
+  m_close_starting_timer->setInterval(2000);
+  connect(m_close_starting_timer, &QTimer::timeout, this, &Service::closeStartingScreen);
   connect(m_view, &QWindow::activeChanged, this, &Service::onActiveChanged);
 
   m_close_action = new MDConfItem(closeActionKey, this);
@@ -208,10 +212,28 @@ void Service::onActiveChanged()
   // come before "waydroid app launch" returns (appLaunched).
   if (!m_starting || !m_starting_launched || m_view->isActive())
     return;
+  // Not at once: as the app's window comes over the runner's, Lipstick hides
+  // the runner's window (it stays as a card), and Lipstick 0.37 crashes if
+  // the window is closed right after: the size change that the hiding
+  // causes reaches the card queued, after the window is gone
+  // (WindowPixmapItem::handleWindowSizeChanged; fixed upstream, JB#65639)
+  if (!m_close_starting_timer->isActive())
+    m_close_starting_timer->start();
+}
+
+void Service::closeStartingScreen()
+{
+  if (!m_starting)
+    return;
   m_starting = false;
-  m_closing_starting_screen = true;
-  m_view->close();
-  m_closing_starting_screen = false;
+  // Lipstick hides a window that another one covers, but the window stays,
+  // as a card: closed unless the user closed it already or came back to it
+  if (m_open && !m_view->isActive())
+    {
+      m_closing_starting_screen = true;
+      m_view->close();
+      m_closing_starting_screen = false;
+    }
   m_runner->clearStartingApp();
 }
 

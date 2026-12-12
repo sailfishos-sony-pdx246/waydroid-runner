@@ -148,6 +148,8 @@ public slots:
 private slots:
   // The starting screen closes once the app's window is over it
   void onActiveChanged();
+  // ... two seconds later (onActiveChanged)
+  void closeStartingScreen();
 
 signals:
   Q_SCRIPTABLE void StateChanged(const QString &state);
@@ -186,6 +188,7 @@ protected:
   bool        m_starting{false};
   bool        m_starting_launched{false};
   bool        m_closing_starting_screen{false};
+  QTimer     *m_close_starting_timer{nullptr};
   // Uninstall: the apps on their way out, and whether Android started for
   // them alone (it is stopped again afterwards)
   struct Removal
